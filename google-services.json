@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "723397041730",
+    "firebase_url": "https://halalink-default-rtdb.asia-southeast1.firebasedatabase.app",
+    "project_id": "halalink",
+    "storage_bucket": "halalink.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:723397041730:android:db663a055d34317215d7db",
+        "android_client_info": {
+          "package_name": "com.halalink.app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "723397041730-d2d4nnenuicrpaloum88mm48m853obbf.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBQiTtAlg6pgptxDprAuyFVsO0gEDv6gzc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "723397041730-d2d4nnenuicrpaloum88mm48m853obbf.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
