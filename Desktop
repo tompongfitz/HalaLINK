@@ -9,8 +9,11 @@
   <link
     href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet">
+  <!-- Firebase App & Auth SDKs -->
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+  <!-- JSZip for extracting readable text from uploaded .docx Word documents for AI proofreading -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
   <style>
     :root {
       --bg: #EEF0EF;
@@ -25,6 +28,9 @@
       --brand-hover: #16533F;
       --brand-soft: #E3F2EC;
       --brand-border: #8FC3AE;
+      --ai-bg: #EEF4FF;
+      --ai-text: #1E40AF;
+      --ai-border: #93C5FD;
       --warn-bg: #FFF1CC;
       --warn-text: #6B4500;
       --warn-border: #E0B84F;
@@ -34,7 +40,7 @@
     }
 
     * {
-      box-sizing: border-box
+      box-sizing: border-box;
     }
 
     body {
@@ -43,7 +49,7 @@
       color: var(--text);
       font-family: 'IBM Plex Sans', system-ui, -apple-system, sans-serif;
       font-size: 14px;
-      line-height: 1.45
+      line-height: 1.45;
     }
 
     h1,
@@ -52,32 +58,32 @@
     p,
     ul {
       margin: 0;
-      padding: 0
+      padding: 0;
     }
 
     ul {
-      list-style: none
+      list-style: none;
     }
 
     button,
     input,
     select,
     textarea {
-      font: inherit
+      font: inherit;
     }
 
     button {
-      cursor: pointer
+      cursor: pointer;
     }
 
     .mono {
-      font-family: 'IBM Plex Mono', monospace
+      font-family: 'IBM Plex Mono', monospace;
     }
 
     .layout {
       display: grid;
-      grid-template-columns: 248px 1fr;
-      min-height: 100vh
+      grid-template-columns: 260px 1fr;
+      min-height: 100vh;
     }
 
     .sidebar {
@@ -89,7 +95,8 @@
       padding: 18px 14px;
       position: sticky;
       top: 0;
-      height: 100vh
+      height: 100vh;
+      overflow-y: auto;
     }
 
     .brand {
@@ -98,7 +105,7 @@
       gap: 10px;
       padding: 4px 6px 16px;
       border-bottom: 1px solid var(--border-soft);
-      margin-bottom: 14px
+      margin-bottom: 14px;
     }
 
     .brand-mark {
@@ -113,7 +120,8 @@
       justify-content: center;
       font-size: 14px;
       letter-spacing: .03em;
-      overflow: hidden
+      overflow: hidden;
+      flex: none;
     }
 
     .brand-mark img {
@@ -121,13 +129,13 @@
       height: 100%;
       object-fit: contain;
       background: #fff;
-      padding: 4px
+      padding: 4px;
     }
 
     .nav-list {
       display: flex;
       flex-direction: column;
-      gap: 4px
+      gap: 4px;
     }
 
     .nav-btn {
@@ -142,29 +150,35 @@
       color: var(--text);
       font-weight: 500;
       text-align: left;
-      transition: background .15s
+      transition: background .15s;
     }
 
     .nav-btn:hover {
-      background: var(--hover)
+      background: var(--hover);
     }
 
     .nav-btn.on {
       background: var(--brand);
       color: #fff;
-      font-weight: 600
+      font-weight: 600;
     }
 
     .nav-pill {
       font-size: 11px;
       padding: 1px 7px;
       border-radius: 999px;
-      background: rgba(0, 0, 0, 0.08)
+      background: rgba(0, 0, 0, 0.08);
     }
 
     .nav-btn.on .nav-pill {
       background: rgba(255, 255, 255, 0.22);
-      color: #fff
+      color: #fff;
+    }
+
+    .sidebar-footer {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
 
     .sync-box {
@@ -172,7 +186,7 @@
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 12px;
-      font-size: 12px
+      font-size: 12px;
     }
 
     .status-dot {
@@ -180,22 +194,22 @@
       width: 8px;
       height: 8px;
       border-radius: 999px;
-      margin-right: 6px
+      margin-right: 6px;
     }
 
     .dot-live {
       background: #1E6B52;
-      box-shadow: 0 0 0 3px rgba(30, 107, 82, 0.18)
+      box-shadow: 0 0 0 3px rgba(30, 107, 82, 0.18);
     }
 
     .dot-off {
-      background: #C62828
+      background: #C62828;
     }
 
     .main {
-      padding: 22px 28px;
-      max-width: 1240px;
-      width: 100%
+      padding: 24px 32px;
+      width: 100%;
+      min-width: 0;
     }
 
     .topbar {
@@ -204,24 +218,25 @@
       justify-content: space-between;
       gap: 16px;
       margin-bottom: 20px;
-      flex-wrap: wrap
+      flex-wrap: wrap;
     }
 
     .crumb {
       font-size: 12px;
-      color: var(--muted)
+      color: var(--muted);
     }
 
     .page-title {
       font-size: 22px;
       font-weight: 700;
-      letter-spacing: -.01em
+      letter-spacing: -.01em;
     }
 
     .top-actions {
       display: flex;
       align-items: center;
-      gap: 10px
+      gap: 10px;
+      flex-wrap: wrap;
     }
 
     .btn {
@@ -236,38 +251,56 @@
       background: var(--surface);
       color: var(--text);
       font-weight: 500;
-      transition: background .15s
+      text-decoration: none;
+      transition: background .15s, border-color .15s;
     }
 
     .btn:hover:not(:disabled) {
-      background: var(--hover)
+      background: var(--hover);
     }
 
     .btn:disabled {
-      opacity: .5;
-      cursor: not-allowed
+      opacity: .55;
+      cursor: not-allowed;
+    }
+
+    .btn-sm {
+      height: 32px;
+      padding: 0 10px;
+      font-size: 12.5px;
     }
 
     .btn-primary {
       background: var(--brand);
       border-color: var(--brand);
-      color: #fff
+      color: #fff;
     }
 
     .btn-primary:hover:not(:disabled) {
-      background: var(--brand-hover)
+      background: var(--brand-hover);
+    }
+
+    .btn-ai {
+      background: var(--ai-bg);
+      border-color: var(--ai-border);
+      color: var(--ai-text);
+      font-weight: 600;
+    }
+
+    .btn-ai:hover:not(:disabled) {
+      background: #DBEAFE;
     }
 
     .btn-danger {
       background: var(--bad-bg);
       border-color: var(--bad-border);
-      color: var(--bad-text)
+      color: var(--bad-text);
     }
 
     .btn-warn {
       background: var(--warn-bg);
       border-color: var(--warn-border);
-      color: var(--warn-text)
+      color: var(--warn-text);
     }
 
     .alert-banner {
@@ -282,64 +315,64 @@
       justify-content: space-between;
       gap: 12px;
       flex-wrap: wrap;
-      font-size: 13px
+      font-size: 13px;
     }
 
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 14px;
-      margin-bottom: 18px
+      margin-bottom: 18px;
     }
 
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 12px;
-      padding: 16px
+      padding: 16px;
     }
 
     .kpi-label {
       font-size: 12.5px;
       color: var(--muted);
-      margin-bottom: 6px
+      margin-bottom: 6px;
     }
 
     .kpi-val {
       font-family: 'IBM Plex Mono', monospace;
       font-size: 26px;
-      font-weight: 700
+      font-weight: 700;
     }
 
     .pipe-grid {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 12px;
-      margin-top: 12px
+      margin-top: 12px;
     }
 
     .pipe-step {
       border: 1px solid var(--border);
       border-radius: 10px;
       padding: 12px;
-      background: var(--subtle)
+      background: var(--subtle);
     }
 
     .pipe-step.active {
       border-color: var(--brand);
-      background: var(--brand-soft)
+      background: var(--brand-soft);
     }
 
     .pipe-step-title {
       font-weight: 600;
       font-size: 13px;
-      margin-bottom: 4px
+      margin-bottom: 4px;
     }
 
     .pipe-step-count {
       font-family: 'IBM Plex Mono', monospace;
       font-size: 18px;
-      font-weight: 700
+      font-weight: 700;
     }
 
     .badge {
@@ -349,37 +382,43 @@
       font-size: 11.5px;
       font-weight: 600;
       border: 1px solid;
-      white-space: nowrap
+      white-space: nowrap;
     }
 
     .b-ok {
       background: var(--brand-soft);
       color: #14533F;
-      border-color: var(--brand-border)
+      border-color: var(--brand-border);
     }
 
     .b-warn {
       background: var(--warn-bg);
       color: var(--warn-text);
-      border-color: var(--warn-border)
+      border-color: var(--warn-border);
     }
 
     .b-bad {
       background: var(--bad-bg);
       color: var(--bad-text);
-      border-color: var(--bad-border)
+      border-color: var(--bad-border);
+    }
+
+    .b-ai {
+      background: var(--ai-bg);
+      color: var(--ai-text);
+      border-color: var(--ai-border);
     }
 
     .b-neutral {
       background: var(--subtle);
       color: var(--muted);
-      border-color: var(--border)
+      border-color: var(--border);
     }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      font-size: 13.5px
+      font-size: 13.5px;
     }
 
     th {
@@ -390,28 +429,28 @@
       font-weight: 600;
       font-size: 12px;
       text-transform: uppercase;
-      letter-spacing: .03em
+      letter-spacing: .03em;
     }
 
     td {
       padding: 12px;
       border-bottom: 1px solid var(--border-soft);
-      vertical-align: middle
+      vertical-align: middle;
     }
 
     tr:last-child td {
-      border-bottom: 0
+      border-bottom: 0;
     }
 
     tbody tr:hover {
-      background: var(--subtle)
+      background: var(--subtle);
     }
 
     .split {
       display: grid;
       grid-template-columns: 340px 1fr;
-      gap: 16px;
-      align-items: start
+      gap: 20px;
+      align-items: start;
     }
 
     .app-item {
@@ -422,34 +461,128 @@
       border-radius: 10px;
       background: var(--surface);
       margin-bottom: 8px;
-      transition: border-color .15s, background .15s
+      transition: border-color .15s, background .15s;
     }
 
     .app-item:hover {
-      background: var(--subtle)
+      background: var(--subtle);
     }
 
     .app-item.on {
       border-color: var(--brand);
-      background: var(--brand-soft)
+      background: var(--brand-soft);
     }
 
     .doc-row {
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 12px;
-      margin-bottom: 10px;
-      background: var(--subtle)
+      padding: 14px;
+      margin-bottom: 12px;
+      background: var(--subtle);
     }
 
-    .inp {
+    /* AI Proofreading Advisory Report Panel */
+    .ai-report {
+      background: var(--surface);
+      border: 1px solid var(--ai-border);
+      border-left: 4px solid var(--ai-text);
+      border-radius: 8px;
+      padding: 12px 14px;
+      margin: 10px 0 12px;
+      font-size: 13px;
+    }
+
+    .ai-report.attention {
+      border-color: var(--warn-border);
+      border-left-color: #B45309;
+    }
+
+    .ai-report-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+
+    .ai-extracted {
+      background: var(--subtle);
+      border: 1px solid var(--border-soft);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 8px;
+    }
+
+    .ai-list {
+      margin: 6px 0;
+      padding-left: 18px;
+      list-style: disc;
+      font-size: 12.5px;
+    }
+
+    .ai-list li {
+      margin-bottom: 3px;
+    }
+
+    .ai-list.ok li {
+      color: #14533F;
+    }
+
+    .ai-list.issue li {
+      color: #8C1D1D;
+      font-weight: 500;
+    }
+
+    .ai-disclaimer {
+      margin-top: 8px;
+      padding-top: 6px;
+      border-top: 1px dashed var(--border);
+      font-size: 11.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .spinner-inline {
+      display: inline-block;
+      width: 13px;
+      height: 13px;
+      border: 2px solid currentColor;
+      border-right-color: transparent;
+      border-radius: 999px;
+      animation: spin .75s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .inp,
+    textarea.inp {
       width: 100%;
       height: 38px;
       padding: 0 12px;
       border: 1px solid var(--border);
       border-radius: 8px;
       background: var(--surface);
-      color: var(--text)
+      color: var(--text);
+    }
+
+    textarea.inp {
+      height: auto;
+      min-height: 84px;
+      padding: 10px 12px;
+      resize: vertical;
     }
 
     .bubble {
@@ -458,20 +591,20 @@
       border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--subtle);
-      margin-bottom: 8px
+      margin-bottom: 8px;
     }
 
     .bubble.me {
       margin-left: auto;
       background: var(--brand-soft);
-      border-color: var(--brand-border)
+      border-color: var(--brand-border);
     }
 
     .bubble small {
       display: block;
       font-size: 11px;
       color: var(--muted);
-      margin-bottom: 2px
+      margin-bottom: 2px;
     }
 
     .modal-backdrop {
@@ -482,7 +615,7 @@
       align-items: center;
       justify-content: center;
       padding: 20px;
-      z-index: 50
+      z-index: 50;
     }
 
     .modal-box {
@@ -490,26 +623,137 @@
       border: 1px solid var(--border);
       border-radius: 14px;
       padding: 20px;
-      max-width: 720px;
+      max-width: 760px;
       width: 100%;
-      max-height: 88vh;
-      overflow: auto
+      max-height: 90vh;
+      overflow: auto;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.25);
     }
 
-    @media (max-width:960px) {
+    .modal-box.modal-sm {
+      max-width: 460px;
+    }
+
+    .docx-preview-box {
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      max-height: 55vh;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    /* 7-Stage HDI Halal Certification Flowchart & Decision Panels */
+    .fc-grid {
+      display: grid;
+      grid-template-columns: repeat(7, minmax(130px, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .fc-node {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 10px;
+      background: var(--subtle);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      gap: 6px;
+      position: relative;
+    }
+
+    .fc-node.active {
+      border-color: var(--brand);
+      background: var(--brand-soft);
+    }
+
+    .fc-node-num {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--brand);
+    }
+
+    .fc-node-title {
+      font-weight: 700;
+      font-size: 12.5px;
+      line-height: 1.25;
+    }
+
+    .fc-node-sub {
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.3;
+    }
+
+    .fc-node-count {
+      font-family: 'IBM Plex Mono', monospace;
+      font-size: 18px;
+      font-weight: 700;
+      margin-top: 2px;
+    }
+
+    .fc-branches {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .stage-gate-card {
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      background: var(--surface);
+      margin-bottom: 14px;
+    }
+
+    .stage-gate-card.locked {
+      opacity: 0.65;
+      background: var(--subtle);
+    }
+
+    .gate-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 8px;
+    }
+
+    .gate-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 12px;
+    }
+
+    @media (max-width: 960px) {
       .layout {
-        grid-template-columns: 1fr
+        grid-template-columns: 1fr;
       }
 
       .sidebar {
         position: static;
-        height: auto
+        height: auto;
       }
 
       .kpi-grid,
       .pipe-grid,
+      .fc-grid,
       .split {
-        grid-template-columns: 1fr
+        grid-template-columns: 1fr;
       }
     }
   </style>
@@ -533,7 +777,7 @@
         <nav class="nav-list" id="nav-list"></nav>
       </div>
 
-      <div class="sync-box" id="sync-box"></div>
+      <div class="sidebar-footer" id="sidebar-footer"></div>
     </aside>
 
     <main class="main">
@@ -543,8 +787,7 @@
           <h1 class="page-title" id="page-title">Overview</h1>
         </div>
         <div class="top-actions">
-          <button class="btn" id="btn-sync">Sync Now</button>
-          <button class="btn btn-danger" id="btn-reset">Reset Data</button>
+          <button class="btn btn-ai" id="btn-ai-settings">AI Proofreader Key</button>
         </div>
       </div>
 
@@ -557,7 +800,7 @@
 
   <script>
     // =========================================================================
-    // FIREBASE CONFIGURATION & DIRECT CLOUD FIRESTORE REST SYNC
+    // FIREBASE & GEMINI AI CONFIGURATION (Desktop Accreditor Workstation Only)
     // =========================================================================
     const STANDALONE_FIREBASE_CONFIG = {
       apiKey: "AIzaSyAc0E_aqp7vAu-RzNfDHMVnZ9J29f5qXzE",
@@ -568,6 +811,10 @@
       appId: "1:723397041730:web:a327fdf4a1d6770815d7db",
       measurementId: "G-ZZ2D9828T7"
     };
+
+    // Optional: Hardcode your Gemini API key here for your private desktop build,
+    // or enter it once via the "AI Proofreader Key" button in the top bar.
+    const DEFAULT_GEMINI_API_KEY = "";
 
     const appId = typeof __app_id !== 'undefined' ? __app_id : 'halalink-cloud-app';
     const firebaseConfig = typeof __firebase_config !== 'undefined'
@@ -582,6 +829,7 @@
     let auth = null;
     let currentUser = null;
     let pollHandle = null;
+    let lastLocalWriteAt = 0;
 
     const FIRESTORE_RULES_SNIPPET = `rules_version = '2';
 service cloud.firestore {
@@ -592,6 +840,15 @@ service cloud.firestore {
   }
 }`;
 
+    // Category-specific Halal compliance & proofreading rubrics for Gemini AI
+    const DOC_RUBRICS = {
+      'Business registration': 'Verify official business registration (DTI, SEC, or Mayor’s Business Permit), business/entity name consistency with the applicant profile, registration number legibility, issue/expiration validity, and official government stamp/signature.',
+      'HACCP plan': 'Verify Hazard Analysis and Critical Control Points (HACCP) documentation, process flow diagrams, critical control points (CCPs) for Halal cross-contamination prevention, monitoring procedures, and spelling/formatting clarity.',
+      'Supplier halal certificates': 'Verify valid Halal certification from a recognized Halal certifying body for raw materials/ingredients, certificate number, issuing authority seal, scope of certified ingredients, and active non-expired validity dates.',
+      'Cleaning procedure': 'Verify Standard Operating Procedures (SOP) for sanitation, equipment cleaning, and Halal ritual cleansing (Sertu/Dibagh where applicable) to prevent cross-contact with Najis or non-Halal substances.',
+      'Ingredient specification sheets': 'Verify complete ingredient breakdown, raw material sources (plant, synthetic, or Halal-certified animal derivatives), absence of Haram/mashbooh additives (e.g., porcine gelatin, alcohol, non-Halal enzymes), and supplier details.'
+    };
+
     const state = {
       tab: 'overview',
       apps: [],
@@ -600,18 +857,321 @@ service cloud.firestore {
       error: '',
       msgDraft: '',
       previewModal: null,
-      loadingFile: false
+      aiSettingsModal: false,
+      fixNoteModal: null, // { appId, docIndex, docName, note }
+      gateDecisionModal: null, // { appId, gateType, decision, title, subtitle, note, sampleRef }
+      aiBusyMap: {}, // key: `${appId}:${docIndex}` -> true while Gemini is proofreading
+      aiBatchBusy: false
     };
 
     const NAV_ITEMS = [
       ['overview', 'Overview'],
-      ['applications', 'Applications'],
-      ['documents', 'Document review'],
+      ['applications', '1. Applications (LOI)'],
+      ['documents', '2. Technical Review'],
+      ['evaluation', '3–5. Audit, Lab & Fatwa'],
       ['messages', 'Messages'],
-      ['certificates', 'Certificates']
+      ['certificates', '6–7. Cert & Monitoring']
     ];
 
     const esc = (s) => String(s || '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+    // =========================================================================
+    // GEMINI AI API KEY & MULTIMODAL / DOCX TEXT EXTRACTION HELPERS
+    // =========================================================================
+    function getGeminiApiKey() {
+      try {
+        const stored = localStorage.getItem('halalink_desktop_gemini_api_key');
+        if (stored && stored.trim()) return stored.trim();
+      } catch (_) { }
+      return (DEFAULT_GEMINI_API_KEY || '').trim();
+    }
+
+    function saveGeminiApiKey(key) {
+      try {
+        const clean = (key || '').trim();
+        if (clean) localStorage.setItem('halalink_desktop_gemini_api_key', clean);
+        else localStorage.removeItem('halalink_desktop_gemini_api_key');
+      } catch (_) { }
+    }
+
+    function dataUrlToUint8Array(dataUrl) {
+      const base64 = String(dataUrl || '').split(',')[1] || '';
+      const binary = atob(base64);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      return bytes;
+    }
+
+    async function extractDocxTextFromDataUrl(dataUrl) {
+      if (typeof JSZip === 'undefined') return '';
+      try {
+        const bytes = dataUrlToUint8Array(dataUrl);
+        const zip = await JSZip.loadAsync(bytes);
+        const xmlPaths = Object.keys(zip.files).filter((p) => /^word\/(document|header\d+|footer\d+)\.xml$/i.test(p));
+        xmlPaths.sort();
+        const chunks = [];
+        for (const p of xmlPaths) {
+          const xmlStr = await zip.files[p].async('string');
+          const parser = new DOMParser();
+          const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+          const paras = xmlDoc.getElementsByTagName('w:p');
+          for (let i = 0; i < paras.length; i++) {
+            const texts = paras[i].getElementsByTagName('w:t');
+            let line = '';
+            for (let j = 0; j < texts.length; j++) {
+              line += texts[j].textContent || '';
+            }
+            if (line.trim()) chunks.push(line.trim());
+          }
+        }
+        return chunks.join('\n').slice(0, 18000);
+      } catch (_) {
+        return '';
+      }
+    }
+
+    function extractPlainTextFromDataUrl(dataUrl) {
+      try {
+        const bytes = dataUrlToUint8Array(dataUrl);
+        return new TextDecoder('utf-8', { fatal: false }).decode(bytes).slice(0, 18000);
+      } catch (_) {
+        return '';
+      }
+    }
+
+    async function callGeminiDesktop(payload, apiKey, maxRetries = 2) {
+      const candidateModels = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview'];
+      let lastError = null;
+
+      for (let mIdx = 0; mIdx < candidateModels.length; mIdx++) {
+        const model = candidateModels[mIdx];
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        let delay = 1000;
+
+        for (let attempt = 0; attempt <= maxRetries; attempt++) {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 30000);
+          try {
+            const res = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(payload),
+              signal: controller.signal
+            });
+            const text = await res.text();
+            let json = {};
+            try { json = text ? JSON.parse(text) : {}; } catch (_) { }
+            if (!res.ok) {
+              const msg = (json && json.error && json.error.message) || `HTTP ${res.status}`;
+              // If this model is deprecated or unavailable, immediately try the next candidate model
+              if ((res.status === 404 || /no longer available|not found|deprecated/i.test(msg)) && mIdx < candidateModels.length - 1) {
+                lastError = new Error(msg);
+                break;
+              }
+              if ((res.status === 429 || res.status >= 500) && attempt < maxRetries) {
+                throw new Error(`RETRY:${msg}`);
+              }
+              throw new Error(msg);
+            }
+            return json;
+          } catch (err) {
+            lastError = err;
+            if (attempt === maxRetries || !String(err.message || '').startsWith('RETRY:')) {
+              if (mIdx < candidateModels.length - 1 && /no longer available|not found|deprecated/i.test(String(err.message || ''))) {
+                break;
+              }
+              throw err;
+            }
+            await new Promise((r) => setTimeout(r, delay));
+            delay *= 2;
+          } finally {
+            clearTimeout(timer);
+          }
+        }
+      }
+
+      throw lastError || new Error('Gemini AI request failed.');
+    }
+
+    /**
+     * Runs Gemini AI proofreading in ADVISORY-ONLY mode on a single uploaded document.
+     * It stores `doc.aiReport` for the accreditor to review, and NEVER changes `doc.state`
+     * without the accreditor's manual permission ("Approve" or "Request Fix").
+     */
+    async function runAiProofreadOnDoc(appIdToCheck, docIndex) {
+      const apiKey = getGeminiApiKey();
+      if (!apiKey) {
+        state.aiSettingsModal = true;
+        render();
+        return;
+      }
+
+      const app = state.apps.find((a) => a.id === appIdToCheck);
+      const docItem = app && app.docs && app.docs[docIndex];
+      if (!app || !docItem || !docItem.hasCloudFile) return;
+
+      const busyKey = `${app.id}:${docIndex}`;
+      state.aiBusyMap[busyKey] = true;
+      render();
+
+      try {
+        const fileObj = await fetchAttachedFileData(docItem);
+        if (!fileObj || !fileObj.dataUrl) {
+          throw new Error('Could not retrieve uploaded document chunks from Firestore.');
+        }
+
+        const fName = fileObj.fileName || docItem.fileName || 'Document';
+        const fType = (fileObj.fileType || docItem.fileType || '').toLowerCase();
+        const rubric = DOC_RUBRICS[docItem.name] || 'Verify Halal compliance, completeness, legibility, dates, and spelling/grammar accuracy.';
+
+        const systemInstruction = [
+          'You are an AI Document Proofreader assisting a human Halal Accreditation Officer in HalaLink Desktop.',
+          'Your role is strictly ADVISORY: carefully proofread the attached document for spelling/typographical errors, missing fields, expired dates, blurry/illegible scans, and Halal compliance issues.',
+          'Never claim final approval authority — the human accreditor will make the final Approve or Request Fix decision.',
+          'Return structured JSON matching the exact schema requested.'
+        ].join(' ');
+
+        const applicantContext = [
+          `Required Document Category: "${docItem.name}"`,
+          `Category Verification Rubric: ${rubric}`,
+          `Uploaded File Name: "${fName}"`,
+          `Applicant Company: "${app.company || 'N/A'}"`,
+          `Registration Number: "${app.reg || 'N/A'}"`,
+          `Certification Scope: "${app.scope || 'N/A'}"`,
+          `Products Listed: "${(app.products || []).join(', ') || 'None'}"`,
+          `Current Date: ${new Date().toISOString().slice(0, 10)}`
+        ].join('\n');
+
+        const parts = [{ text: `${applicantContext}\n\nProofread this document thoroughly and provide an objective advisory report for the accreditor.` }];
+
+        const isVisionOrPdf = /^(image\/(jpeg|jpg|png|webp|gif)|application\/pdf)$/i.test(fType);
+        const isDocx = fName.toLowerCase().endsWith('.docx') || fType.includes('wordprocessingml');
+        const isTxt = fName.toLowerCase().endsWith('.txt') || fType.startsWith('text/');
+
+        if (isVisionOrPdf) {
+          const match = fileObj.dataUrl.match(/^data:([^;]+);base64,(.+)$/);
+          if (!match) throw new Error('Invalid base64 encoding in attached file.');
+          parts.push({
+            inlineData: {
+              mimeType: match[1],
+              data: match[2]
+            }
+          });
+        } else if (isDocx) {
+          const extracted = await extractDocxTextFromDataUrl(fileObj.dataUrl);
+          if (!extracted.trim()) {
+            throw new Error('Could not extract readable text from this .docx file. Try viewing/downloading it manually.');
+          }
+          parts.push({ text: `--- EXTRACTED DOCX CONTENT ---\n${extracted}` });
+        } else if (isTxt) {
+          const extracted = extractPlainTextFromDataUrl(fileObj.dataUrl);
+          parts.push({ text: `--- EXTRACTED TEXT CONTENT ---\n${extracted}` });
+        } else {
+          throw new Error(`Unsupported file format (${fType || fName}) for automated AI proofreading.`);
+        }
+
+        const payload = {
+          contents: [{ role: 'user', parts }],
+          systemInstruction: { parts: [{ text: systemInstruction }] },
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: 'OBJECT',
+              properties: {
+                recommendation: {
+                  type: 'STRING',
+                  enum: ['looks_compliant', 'needs_attention'],
+                  description: 'Advisory recommendation only: looks_compliant if no major errors/issues found, needs_attention if typos, missing info, expiry, or compliance risks exist.'
+                },
+                summary: {
+                  type: 'STRING',
+                  description: 'Concise 1-2 sentence executive proofreading summary for the accreditor.'
+                },
+                extractedDetails: {
+                  type: 'STRING',
+                  description: 'Key facts read from the document (entity name, certificate/permit numbers, dates, ingredients, or N/A if unreadable).'
+                },
+                verifiedPoints: {
+                  type: 'ARRAY',
+                  items: { type: 'STRING' },
+                  description: 'List of valid elements or accurate details confirmed in the document.'
+                },
+                issuesFound: {
+                  type: 'ARRAY',
+                  items: { type: 'STRING' },
+                  description: 'List of spelling errors, missing signatures/dates, discrepancies, or Halal compliance concerns found (empty array if none).'
+                },
+                suggestedFixNote: {
+                  type: 'STRING',
+                  description: 'Polite, actionable message the accreditor can optionally send to the applicant if requesting a fix.'
+                }
+              },
+              required: ['recommendation', 'summary', 'extractedDetails', 'verifiedPoints', 'issuesFound', 'suggestedFixNote']
+            }
+          }
+        };
+
+        const result = await callGeminiDesktop(payload, apiKey);
+        const rawText = result && result.candidates && result.candidates[0] && result.candidates[0].content && result.candidates[0].content.parts && result.candidates[0].content.parts[0] && result.candidates[0].content.parts[0].text;
+        if (!rawText) {
+          throw new Error('Gemini AI returned an empty response.');
+        }
+
+        const parsed = JSON.parse(rawText);
+        docItem.aiReport = {
+          recommendation: parsed.recommendation === 'needs_attention' ? 'needs_attention' : 'looks_compliant',
+          summary: String(parsed.summary || '').trim(),
+          extractedDetails: String(parsed.extractedDetails || '').trim(),
+          verifiedPoints: Array.isArray(parsed.verifiedPoints) ? parsed.verifiedPoints.map(String) : [],
+          issuesFound: Array.isArray(parsed.issuesFound) ? parsed.issuesFound.map(String) : [],
+          suggestedFixNote: String(parsed.suggestedFixNote || '').trim(),
+          checkedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+
+        // IMPORTANT: We ONLY persist `docs` (with the advisory `aiReport`).
+        // `docItem.state` is NEVER modified here — manual permission from the accreditor is required.
+        await fsUpdateApp(app.id, { docs: app.docs }, ['docs']);
+      } catch (err) {
+        docItem.aiReport = {
+          recommendation: 'error',
+          summary: `AI Proofreading could not complete: ${err.message || 'Unknown error'}`,
+          extractedDetails: '',
+          verifiedPoints: [],
+          issuesFound: [],
+          suggestedFixNote: '',
+          checkedAt: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+        };
+      } finally {
+        delete state.aiBusyMap[busyKey];
+        render();
+      }
+    }
+
+    async function runAiProofreadAllForApp(appIdToCheck) {
+      const apiKey = getGeminiApiKey();
+      if (!apiKey) {
+        state.aiSettingsModal = true;
+        render();
+        return;
+      }
+      const app = state.apps.find((a) => a.id === appIdToCheck);
+      if (!app || !Array.isArray(app.docs) || state.aiBatchBusy) return;
+
+      state.aiBatchBusy = true;
+      render();
+      try {
+        for (let i = 0; i < app.docs.length; i++) {
+          if (app.docs[i] && app.docs[i].hasCloudFile) {
+            await runAiProofreadOnDoc(app.id, i);
+          }
+        }
+      } finally {
+        state.aiBatchBusy = false;
+        render();
+      }
+    }
 
     // =========================================================================
     // FIRESTORE REST HELPERS
@@ -678,7 +1238,11 @@ service cloud.firestore {
         if (options.body) headers['Content-Type'] = 'application/json';
         if (token) headers['Authorization'] = `Bearer ${token}`;
 
-        const res = await fetch(withApiKey(url), { ...options, headers, signal: controller.signal });
+        const res = await fetch(withApiKey(url), {
+          ...options,
+          headers,
+          signal: controller.signal
+        });
         const text = await res.text();
         let json = {};
         try { json = text ? JSON.parse(text) : {}; } catch (_) { }
@@ -689,28 +1253,39 @@ service cloud.firestore {
     }
 
     async function fsRequest(url, options = {}) {
-      let token = '';
-      if (currentUser) {
-        try { token = await currentUser.getIdToken(); } catch (_) { token = ''; }
-      }
-
-      let result = await rawFsFetch(url, options, token);
-      if (!result.res.ok && token && (result.res.status === 401 || result.res.status === 403)) {
-        const publicTry = await rawFsFetch(url, options, '');
-        if (publicTry.res.ok) result = publicTry;
-      }
-
-      if (!result.res.ok) {
-        const rawMsg = (result.json && result.json.error && result.json.error.message) || `HTTP ${result.res.status}`;
-        if (result.res.status === 404 && !/^Document\s+"/i.test(rawMsg) && /does not exist|database/i.test(rawMsg)) {
-          throw new Error(`Firestore Database has not been created yet for project "HalaLink" (ID: halalink). Open Firebase Console → Build/Databases → Firestore Database → Create database. [Google response: ${rawMsg}]`);
+      try {
+        let token = '';
+        if (currentUser) {
+          try { token = await currentUser.getIdToken(); } catch (_) { token = ''; }
         }
-        if (result.res.status === 403 || /permission|insufficient/i.test(rawMsg)) {
-          throw new Error(`Firestore Security Rules blocked access (HTTP ${result.res.status}). Open Firebase Console → Firestore Database → Rules and publish read/write rules. [Google response: ${rawMsg}]`);
+
+        let result = await rawFsFetch(url, options, token);
+
+        if (!result.res.ok && token && (result.res.status === 401 || result.res.status === 403)) {
+          const publicTry = await rawFsFetch(url, options, '');
+          if (publicTry.res.ok) result = publicTry;
         }
-        throw new Error(`HTTP ${result.res.status}: ${rawMsg}`);
+
+        if (!result.res.ok) {
+          const rawMsg = (result.json && result.json.error && result.json.error.message) || `HTTP ${result.res.status}`;
+          let msg = `HTTP ${result.res.status}: ${rawMsg}`;
+          if (result.res.status === 404 && !/^Document\s+"/i.test(rawMsg) && /does not exist|database/i.test(rawMsg)) {
+            msg = `Firestore Database "(default)" was not found for project "HalaLink" (ID: halalink). Open Firebase Console → Build/Databases → Firestore Database → Create database. [Google response: ${rawMsg}]`;
+          } else if (result.res.status === 403 || /permission|insufficient/i.test(rawMsg)) {
+            msg = `Firestore Security Rules blocked access (HTTP ${result.res.status}: ${rawMsg}). Publish open rules in Firebase Console → Firestore Database → Rules.`;
+          }
+          const err = new Error(msg);
+          err.httpStatus = result.res.status;
+          err.rawMsg = rawMsg;
+          throw err;
+        }
+        return result.json;
+      } catch (err) {
+        if (err && err.name === 'AbortError') {
+          throw new Error('Request timed out after 15s. Check your internet connection.');
+        }
+        throw err;
       }
-      return result.json;
     }
 
     async function fsListApps() {
@@ -719,92 +1294,231 @@ service cloud.firestore {
       return docs.map((d) => ({
         id: String(d.name || '').split('/').pop(),
         ...fromFirestoreFields(d.fields || {})
-      })).sort((a, b) => String(b.updatedAt || b.submittedAt || '').localeCompare(String(a.updatedAt || a.submittedAt || '')));
+      }));
     }
 
-    async function fsUpdateApp(id, obj) {
-      return fsRequest(`${FS_BASE}/${APPS_PATH}/${id}`, {
+    async function fsUpdateApp(id, patchObj, maskFields = null) {
+      lastLocalWriteAt = Date.now();
+      let url = `${FS_BASE}/${APPS_PATH}/${id}`;
+      if (Array.isArray(maskFields) && maskFields.length > 0) {
+        const maskQuery = maskFields.map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`).join('&');
+        url += `?${maskQuery}`;
+      }
+      return fsRequest(url, {
         method: 'PATCH',
-        body: JSON.stringify({ fields: toFirestoreFields(obj) })
+        body: JSON.stringify({ fields: toFirestoreFields(patchObj) })
       });
     }
 
-    async function fsDeleteDoc(path) {
+    async function fsDeleteDoc(docPath) {
       try {
-        await fsRequest(`${FS_BASE}/${path}`, { method: 'DELETE' });
+        await fsRequest(`${FS_BASE}/${docPath}`, { method: 'DELETE' });
       } catch (err) {
-        if (!String(err.message || '').includes('404')) throw err;
+        if (err && err.httpStatus === 404) return;
+        throw err;
       }
     }
 
     async function fetchAttachedFileData(docItem) {
+      if (!docItem || !docItem.fileDocId) return null;
       const total = Math.max(1, Number(docItem.totalChunks) || 1);
-      const baseId = docItem.fileDocId;
-      if (!baseId) return null;
-
-      const chunkPromises = [];
+      let combined = '';
+      let fileName = docItem.fileName || 'Document';
+      let fileType = docItem.fileType || '';
       for (let c = 0; c < total; c++) {
-        chunkPromises.push(
-          fsRequest(`${FS_BASE}/${FILES_PATH}/${baseId}_chunk_${c}`, { method: 'GET' })
-            .then((res) => (res && res.fields ? fromFirestoreFields(res.fields) : null))
-            .catch(() => null)
-        );
+        const chunkJson = await fsRequest(`${FS_BASE}/${FILES_PATH}/${docItem.fileDocId}_chunk_${c}`, { method: 'GET' });
+        if (chunkJson && chunkJson.fields) {
+          const parsed = fromFirestoreFields(chunkJson.fields);
+          combined += parsed.data || '';
+          if (parsed.fileName) fileName = parsed.fileName;
+          if (parsed.fileType) fileType = parsed.fileType;
+        }
       }
-      const chunks = await Promise.all(chunkPromises);
-      const valid = chunks.filter(Boolean).sort((a, b) => (a.chunkIndex || 0) - (b.chunkIndex || 0));
-      if (!valid.length) return null;
-      return {
-        fileName: valid[0].fileName || docItem.fileName || 'Document',
-        fileType: valid[0].fileType || docItem.fileType || 'application/octet-stream',
-        dataUrl: valid.map((x) => x.data || '').join('')
-      };
+      return combined ? { fileName, fileType, dataUrl: combined } : null;
     }
 
     // =========================================================================
     // SYNC & ACCREDITOR ACTIONS
     // =========================================================================
-    async function syncNow() {
+    async function syncNow(force = false) {
+      if (!force && Date.now() - lastLocalWriteAt < 2500) return;
+
       try {
-        const apps = await fsListApps();
-        state.apps = apps;
+        const list = await fsListApps();
+        list.sort((a, b) => String(b.submittedAt || '').localeCompare(String(a.submittedAt || '')));
+        state.apps = list;
         state.status = 'online';
         state.error = '';
-        if (!state.selectedId && apps.length > 0) {
-          state.selectedId = apps[0].id;
-        } else if (state.selectedId && !apps.some((a) => a.id === state.selectedId)) {
-          state.selectedId = apps[0] ? apps[0].id : null;
+        if (!state.selectedId || !list.some((a) => a.id === state.selectedId)) {
+          state.selectedId = list[0] ? list[0].id : null;
         }
+        const isTyping = document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
+        if (!isTyping) render();
       } catch (err) {
         state.status = 'offline';
-        state.error = err.message || 'Unable to connect to Firestore.';
+        state.error = err.message || 'Cannot connect to Firebase Cloud Firestore.';
+        const isTyping = document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
+        if (!isTyping) render();
       }
-      const isTyping = document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
-      if (!isTyping) render();
     }
 
     function getSelectedApp() {
       return state.apps.find((a) => a.id === state.selectedId) || state.apps[0] || null;
     }
 
+    /**
+     * Computes the exact stage aligned with the 7-step HDI Philippines Halal Certification Process:
+     * 1. Application (Letter of Intent) -> Pending Completion loop
+     * 2. Technical Review (Record / Documentation) -> Incomplete vs Complete Documentation
+     * 3. Audit Inspection (Verification) -> With NCR (loopback) vs Without NCR
+     * 4. Laboratory Analysis (Sampling) -> Positive for Najis vs Negative for Najis
+     * 5. Fatwa Recommendations (Ulama Decisions) -> Non-Compliance (loopback) vs Compliance
+     * 6. Award of Halal Certification and Halal Logo
+     * 7. Monitoring (Follow Up)
+     */
     function computeStage(app) {
       const docs = Array.isArray(app.docs) ? app.docs : [];
-      const missingCount = docs.filter((d) => d.state !== 'ok').length;
-      if (app.certPaid) return 'Certificate issued';
-      if (app.auditDone && missingCount === 0) return 'Committee review';
-      if (missingCount === 0) return 'Audit scheduled';
-      if (docs.some((d) => d.hasCloudFile)) return 'AI pre-check';
-      return 'Submitted';
+      const allDocsOk = docs.length > 0 && docs.every((d) => d.state === 'ok');
+      const hasFixDoc = docs.some((d) => d.state === 'fix');
+
+      // Stage 6 & Stage 7: Awarded & Post-Certification Monitoring
+      if (app.certPaid) {
+        if (app.monitoringActive || (Array.isArray(app.monitoringLogs) && app.monitoringLogs.length > 0)) {
+          return '7. Monitoring (Follow Up)';
+        }
+        return '6. Halal Certificate & Logo Awarded';
+      }
+
+      // Stage 5: Fatwa Recommendations (Ulama Decisions)
+      if (app.fatwaDecision === 'non_compliance') {
+        return '5. Fatwa: Non-Compliance (Returned)';
+      }
+      if (app.fatwaDecision === 'compliance') {
+        return '6. Award Ready (Pending Issuance)';
+      }
+
+      // Stage 4: Laboratory Analysis (Sampling) -> feeds into Stage 5 Fatwa
+      if (app.labStatus === 'negative_najis' || app.labStatus === 'positive_najis') {
+        return '5. Fatwa Recommendations';
+      }
+
+      // Stage 3: Audit Inspection (Verification)
+      if (app.auditFinding === 'without_ncr') {
+        return '4. Laboratory Analysis';
+      }
+      if (app.auditFinding === 'with_ncr') {
+        return '3. Audit: With NCR (Pending Completion)';
+      }
+
+      // Stage 2: Technical Review (Record / Documentation)
+      if (app.techReviewStatus === 'complete' || (allDocsOk && app.techReviewStatus !== 'incomplete')) {
+        return '3. Audit Inspection';
+      }
+      if (app.techReviewStatus === 'incomplete' || hasFixDoc) {
+        return '2. Technical Review: Incomplete (Pending Completion)';
+      }
+      if (docs.some((d) => d.hasCloudFile)) {
+        return '2. Technical Review';
+      }
+
+      // Stage 1: Application (Letter of Intent)
+      return '1. Application (Letter of Intent)';
     }
 
+    /**
+     * Manual accreditor permission handler: sets official document status (`ok` or `fix`).
+     */
     async function updateDocDecision(appIdToUpdate, docIndex, newState, noteText) {
       const app = state.apps.find((a) => a.id === appIdToUpdate);
       if (!app || !Array.isArray(app.docs) || !app.docs[docIndex]) return;
       app.docs[docIndex].state = newState;
       if (noteText !== undefined) app.docs[docIndex].note = noteText;
+
+      if (newState === 'fix') {
+        app.techReviewStatus = 'incomplete';
+        app.techReviewNote = noteText || 'Incomplete documentation — please re-upload flagged files.';
+      } else if (app.docs.every((d) => d.state === 'ok') && app.techReviewStatus === 'incomplete') {
+        app.techReviewStatus = 'pending';
+      }
+
       app.stage = computeStage(app);
       app.updatedAt = new Date().toISOString();
       render();
-      await fsUpdateApp(app.id, app);
+      await fsUpdateApp(
+        app.id,
+        {
+          docs: app.docs,
+          techReviewStatus: app.techReviewStatus || 'pending',
+          techReviewNote: app.techReviewNote || '',
+          stage: app.stage,
+          updatedAt: app.updatedAt
+        },
+        ['docs', 'techReviewStatus', 'techReviewNote', 'stage', 'updatedAt']
+      );
+    }
+
+    /**
+     * Handles official flowchart decision gates (Stages 2, 3, 4, 5, and 7).
+     */
+    async function applyFlowchartDecision(appIdToUpdate, gateType, decision, noteText, extra = {}) {
+      const app = state.apps.find((a) => a.id === appIdToUpdate);
+      if (!app) return;
+
+      const patchObj = { updatedAt: new Date().toISOString() };
+      const maskFields = ['stage', 'updatedAt'];
+
+      if (gateType === 'tech_review') {
+        app.techReviewStatus = decision; // 'complete' | 'incomplete'
+        app.techReviewNote = noteText || '';
+        patchObj.techReviewStatus = app.techReviewStatus;
+        patchObj.techReviewNote = app.techReviewNote;
+        maskFields.push('techReviewStatus', 'techReviewNote');
+      } else if (gateType === 'audit_finding') {
+        app.auditFinding = decision; // 'without_ncr' | 'with_ncr'
+        app.auditFindingNote = noteText || '';
+        if (decision === 'without_ncr') {
+          app.auditDone = true;
+          patchObj.auditDone = true;
+          maskFields.push('auditDone');
+        }
+        patchObj.auditFinding = app.auditFinding;
+        patchObj.auditFindingNote = app.auditFindingNote;
+        maskFields.push('auditFinding', 'auditFindingNote');
+      } else if (gateType === 'lab_analysis') {
+        app.labStatus = decision; // 'negative_najis' | 'positive_najis'
+        app.labSampleRef = extra.sampleRef || app.labSampleRef || `LAB-${Date.now().toString().slice(-5)}`;
+        app.labNote = noteText || '';
+        patchObj.labStatus = app.labStatus;
+        patchObj.labSampleRef = app.labSampleRef;
+        patchObj.labNote = app.labNote;
+        maskFields.push('labStatus', 'labSampleRef', 'labNote');
+      } else if (gateType === 'fatwa_decision') {
+        app.fatwaDecision = decision; // 'compliance' | 'non_compliance'
+        app.fatwaNote = noteText || '';
+        patchObj.fatwaDecision = app.fatwaDecision;
+        patchObj.fatwaNote = app.fatwaNote;
+        maskFields.push('fatwaDecision', 'fatwaNote');
+      } else if (gateType === 'monitoring_log') {
+        if (!Array.isArray(app.monitoringLogs)) app.monitoringLogs = [];
+        app.monitoringActive = true;
+        app.monitoringStatus = decision; // 'compliant' | 'followup_required'
+        app.monitoringLogs.unshift({
+          date: new Date().toLocaleDateString([], { year: 'numeric', month: 'short', day: 'numeric' }),
+          status: decision === 'compliant' ? 'Compliant (Surveillance Passed)' : 'Follow-Up Action Required',
+          note: noteText || 'Routine post-certification Halal surveillance completed.'
+        });
+        patchObj.monitoringActive = true;
+        patchObj.monitoringStatus = app.monitoringStatus;
+        patchObj.monitoringLogs = app.monitoringLogs;
+        maskFields.push('monitoringActive', 'monitoringStatus', 'monitoringLogs');
+      }
+
+      app.stage = computeStage(app);
+      patchObj.stage = app.stage;
+      app.updatedAt = patchObj.updatedAt;
+
+      render();
+      await fsUpdateApp(app.id, patchObj, maskFields);
     }
 
     async function sendAccreditorMessage(appIdToUpdate) {
@@ -821,85 +1535,224 @@ service cloud.firestore {
       app.updatedAt = new Date().toISOString();
       state.msgDraft = '';
       render();
-      await fsUpdateApp(app.id, app);
+      await fsUpdateApp(app.id, { messages: app.messages, updatedAt: app.updatedAt }, ['messages', 'updatedAt']);
     }
 
     async function toggleCertIssuance(appIdToUpdate) {
       const app = state.apps.find((a) => a.id === appIdToUpdate);
       if (!app) return;
       app.certPaid = !app.certPaid;
+      if (app.certPaid && !app.fatwaDecision) {
+        app.fatwaDecision = 'compliance';
+      }
+      if (app.certPaid) {
+        app.monitoringActive = true;
+        if (!app.monitoringStatus) app.monitoringStatus = 'compliant';
+      }
       app.stage = computeStage(app);
       app.updatedAt = new Date().toISOString();
       render();
-      await fsUpdateApp(app.id, app);
-    }
-
-    async function resetAllCloudData() {
-      try {
-        const apps = await fsListApps();
-        const tasks = [];
-        apps.forEach((a) => {
-          tasks.push(fsDeleteDoc(`${APPS_PATH}/${a.id}`));
-          (a.docs || []).forEach((d, idx) => {
-            const chunks = Math.max(1, Number(d.totalChunks) || 1);
-            const baseId = d.fileDocId || `${a.id}_doc_${idx}`;
-            for (let c = 0; c < chunks; c++) {
-              tasks.push(fsDeleteDoc(`${FILES_PATH}/${baseId}_chunk_${c}`));
-            }
-          });
-        });
-        await Promise.all(tasks);
-        state.apps = [];
-        state.selectedId = null;
-        render();
-      } catch (err) {
-        state.error = err.message;
-        render();
-      }
+      await fsUpdateApp(
+        app.id,
+        {
+          certPaid: app.certPaid,
+          fatwaDecision: app.fatwaDecision || 'pending',
+          monitoringActive: Boolean(app.monitoringActive),
+          monitoringStatus: app.monitoringStatus || 'compliant',
+          stage: app.stage,
+          updatedAt: app.updatedAt
+        },
+        ['certPaid', 'fatwaDecision', 'monitoringActive', 'monitoringStatus', 'stage', 'updatedAt']
+      );
     }
 
     // =========================================================================
     // RENDERERS
     // =========================================================================
     function stageBadge(stage) {
-      const s = String(stage || 'Submitted');
-      if (s === 'Certificate issued') return ['b-ok', s];
-      if (s === 'Committee review' || s === 'Audit scheduled') return ['b-warn', s];
-      if (s === 'AI pre-check') return ['b-warn', s];
+      const s = String(stage || '1. Application (Letter of Intent)');
+      if (s.startsWith('6.') || s.startsWith('7.')) return ['b-ok', s];
+      if (s.includes('Non-Compliance') || s.includes('With NCR') || s.includes('Incomplete')) return ['b-bad', s];
+      if (s.startsWith('2.') || s.startsWith('3.') || s.startsWith('4.') || s.startsWith('5.')) return ['b-warn', s];
       return ['b-neutral', s];
     }
 
     function docBadge(st) {
       if (st === 'ok') return ['b-ok', 'Verified'];
-      if (st === 'fix') return ['b-warn', 'Needs Fix'];
+      if (st === 'fix') return ['b-warn', 'Needs a fix'];
       return ['b-bad', 'Missing'];
+    }
+
+    function renderAiReportCard(doc, appIdStr, docIdx) {
+      const r = doc.aiReport;
+      if (!r) return '';
+
+      if (r.recommendation === 'error') {
+        return `
+          <div class="ai-report attention">
+            <div class="ai-report-head">
+              <div style="display:flex;align-items:center;gap:6px">
+                <span class="badge b-ai">AI Proofreader</span>
+                <span class="badge b-bad">Check Failed</span>
+              </div>
+              <span style="font-size:11.5px;color:var(--muted)">${esc(r.checkedAt || '')}</span>
+            </div>
+            <div style="color:var(--bad-text);font-size:12.5px">${esc(r.summary)}</div>
+          </div>
+        `;
+      }
+
+      const isCompliant = r.recommendation === 'looks_compliant';
+      return `
+        <div class="ai-report ${isCompliant ? '' : 'attention'}">
+          <div class="ai-report-head">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <span class="badge b-ai">AI Proofreading Advisory</span>
+              <span class="badge ${isCompliant ? 'b-ok' : 'b-warn'}">
+                ${isCompliant ? 'AI Advisory: Looks Compliant' : 'AI Advisory: Issues Found'}
+              </span>
+            </div>
+            <span style="font-size:11.5px;color:var(--muted)">Checked ${esc(r.checkedAt || 'just now')}</span>
+          </div>
+
+          <div style="margin-bottom:8px;font-weight:500">${esc(r.summary)}</div>
+
+          ${r.extractedDetails && r.extractedDetails !== 'N/A' ? `
+            <div class="ai-extracted"><strong>Extracted Details:</strong> ${esc(r.extractedDetails)}</div>
+          ` : ''}
+
+          ${Array.isArray(r.issuesFound) && r.issuesFound.length > 0 ? `
+            <div style="margin-bottom:6px">
+              <div style="font-size:12px;font-weight:600;color:var(--bad-text)">Flagged Issues / Corrections Needed:</div>
+              <ul class="ai-list issue">
+                ${r.issuesFound.map((iss) => `<li>${esc(iss)}</li>`).join('')}
+              </ul>
+            </div>
+          ` : ''}
+
+          ${Array.isArray(r.verifiedPoints) && r.verifiedPoints.length > 0 ? `
+            <div>
+              <div style="font-size:12px;font-weight:600;color:#14533F">Verified Elements:</div>
+              <ul class="ai-list ok">
+                ${r.verifiedPoints.map((pt) => `<li>${esc(pt)}</li>`).join('')}
+              </ul>
+            </div>
+          ` : ''}
+
+          <div class="ai-disclaimer">
+            <span><em>Advisory only — official document status requires manual accreditor permission below.</em></span>
+            ${r.suggestedFixNote ? `
+              <button type="button" class="btn btn-sm btn-warn" data-useainote="${docIdx}">Use AI Note in Request Fix</button>
+            ` : ''}
+          </div>
+        </div>
+      `;
     }
 
     function renderOverview() {
       const total = state.apps.length;
       const pendingDocs = state.apps.reduce((sum, a) => sum + (a.docs || []).filter((d) => d.state !== 'ok').length, 0);
-      const auditCommittee = state.apps.filter((a) => ['Audit scheduled', 'Committee review'].includes(a.stage)).length;
-      const issued = state.apps.filter((a) => a.certPaid || a.stage === 'Certificate issued').length;
+      const auditLabFatwa = state.apps.filter((a) => {
+        const st = computeStage(a);
+        return st.startsWith('3.') || st.startsWith('4.') || st.startsWith('5.');
+      }).length;
+      const issuedAndMonitored = state.apps.filter((a) => a.certPaid || computeStage(a).startsWith('6.') || computeStage(a).startsWith('7.')).length;
 
-      const intakeCount = state.apps.filter((a) => ['Submitted', 'AI pre-check'].includes(a.stage)).length;
-      const docReviewCount = state.apps.filter((a) => (a.docs || []).some((d) => d.state === 'fix')).length;
+      const s1Count = state.apps.filter((a) => computeStage(a).startsWith('1.')).length;
+      const s2Count = state.apps.filter((a) => computeStage(a).startsWith('2.')).length;
+      const s3Count = state.apps.filter((a) => computeStage(a).startsWith('3.')).length;
+      const s4Count = state.apps.filter((a) => computeStage(a).startsWith('4.')).length;
+      const s5Count = state.apps.filter((a) => computeStage(a).startsWith('5.')).length;
+      const s6Count = state.apps.filter((a) => computeStage(a).startsWith('6.')).length;
+      const s7Count = state.apps.filter((a) => computeStage(a).startsWith('7.')).length;
 
       return `
     <div class="kpi-grid">
-      <div class="card"><div class="kpi-label">Mobile Applications Received</div><div class="kpi-val">${total}</div></div>
-      <div class="card"><div class="kpi-label">Pending Document Review</div><div class="kpi-val">${pendingDocs}</div></div>
-      <div class="card"><div class="kpi-label">Audit &amp; Committee</div><div class="kpi-val">${auditCommittee}</div></div>
-      <div class="card"><div class="kpi-label">Issued Certificates</div><div class="kpi-val" style="color:var(--brand)">${issued}</div></div>
+      <div class="card"><div class="kpi-label">1. Applications (Letter of Intent)</div><div class="kpi-val">${total}</div></div>
+      <div class="card"><div class="kpi-label">2. Pending Document Verification</div><div class="kpi-val">${pendingDocs}</div></div>
+      <div class="card"><div class="kpi-label">3–5. Audit, Lab &amp; Fatwa</div><div class="kpi-val">${auditLabFatwa}</div></div>
+      <div class="card"><div class="kpi-label">6–7. Certified &amp; Monitored</div><div class="kpi-val" style="color:var(--brand)">${issuedAndMonitored}</div></div>
     </div>
 
     <div class="card" style="margin-bottom:18px">
-      <div style="font-weight:700;font-size:15px">Live Application Pipeline</div>
-      <div style="font-size:12.5px;color:var(--muted)">Real-time two-way sync from HalaLink Mobile submissions.</div>
-      <div class="pipe-grid">
-        <div class="pipe-step"><div class="pipe-step-title">1 Intake</div><div class="pipe-step-count">${intakeCount}</div></div>
-        <div class="pipe-step active"><div class="pipe-step-title">2 Document Review</div><div class="pipe-step-count">${docReviewCount}</div></div>
-        <div class="pipe-step"><div class="pipe-step-title">3 Audit Visit</div><div class="pipe-step-count">${auditCommittee}</div></div>
-        <div class="pipe-step" style="background:var(--brand-soft);border-color:var(--brand-border)"><div class="pipe-step-title">4 Issued</div><div class="pipe-step-count" style="color:var(--brand)">${issued}</div></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+        <div>
+          <div style="font-weight:700;font-size:15px">Official Halal Certification Process Flowchart (7 Stages)</div>
+          <div style="font-size:12.5px;color:var(--muted)">Aligned with HDI Philippines Halal Certification Workflow &amp; Decision Gates.</div>
+        </div>
+        <span class="badge b-ok">Standard Operating Workflow</span>
+      </div>
+
+      <div class="fc-grid">
+        <div class="fc-node ${s1Count > 0 ? 'active' : ''}">
+          <div>
+            <div class="fc-node-num">STAGE 1</div>
+            <div class="fc-node-title">Application</div>
+            <div class="fc-node-sub">Letter of Intent &amp; Pending Completion</div>
+          </div>
+          <div class="fc-node-count">${s1Count}</div>
+        </div>
+
+        <div class="fc-node ${s2Count > 0 ? 'active' : ''}">
+          <div>
+            <div class="fc-node-num">STAGE 2</div>
+            <div class="fc-node-title">Technical Review</div>
+            <div class="fc-node-sub">Complete vs Incomplete Docs</div>
+          </div>
+          <div class="fc-node-count">${s2Count}</div>
+        </div>
+
+        <div class="fc-node ${s3Count > 0 ? 'active' : ''}">
+          <div>
+            <div class="fc-node-num">STAGE 3</div>
+            <div class="fc-node-title">Audit Inspection</div>
+            <div class="fc-node-sub">Findings: With NCR vs Without NCR</div>
+          </div>
+          <div class="fc-node-count">${s3Count}</div>
+        </div>
+
+        <div class="fc-node ${s4Count > 0 ? 'active' : ''}">
+          <div>
+            <div class="fc-node-num">STAGE 4</div>
+            <div class="fc-node-title">Laboratory Analysis</div>
+            <div class="fc-node-sub">Sampling: Positive vs Negative Najis</div>
+          </div>
+          <div class="fc-node-count">${s4Count}</div>
+        </div>
+
+        <div class="fc-node ${s5Count > 0 ? 'active' : ''}">
+          <div>
+            <div class="fc-node-num">STAGE 5</div>
+            <div class="fc-node-title">Fatwa Decisions</div>
+            <div class="fc-node-sub">Ulama: Compliance vs Non-Compliance</div>
+          </div>
+          <div class="fc-node-count">${s5Count}</div>
+        </div>
+
+        <div class="fc-node ${s6Count > 0 ? 'active' : ''}">
+          <div>
+            <div class="fc-node-num">STAGE 6</div>
+            <div class="fc-node-title">Award &amp; Logo</div>
+            <div class="fc-node-sub">Halal Certificate &amp; Official Logo</div>
+          </div>
+          <div class="fc-node-count">${s6Count}</div>
+        </div>
+
+        <div class="fc-node ${s7Count > 0 ? 'active' : ''}" style="${s7Count > 0 ? 'border-color:var(--brand)' : ''}">
+          <div>
+            <div class="fc-node-num">STAGE 7</div>
+            <div class="fc-node-title">Monitoring</div>
+            <div class="fc-node-sub">Follow-Up &amp; Surveillance</div>
+          </div>
+          <div class="fc-node-count" style="color:var(--brand)">${s7Count}</div>
+        </div>
+      </div>
+
+      <div class="fc-branches">
+        <span><strong>Loopback Rules:</strong></span>
+        <span>&bull; <em>Incomplete Documentation</em> &rarr; Returns to Pending Completion (Stage 1)</span>
+        <span>&bull; <em>Audit With NCR</em> &rarr; Returns to Pending Completion (Stage 1)</span>
+        <span>&bull; <em>Fatwa Non-Compliance</em> &rarr; Non-issuance &amp; Return to Client (Stage 1)</span>
       </div>
     </div>
 
@@ -915,12 +1768,13 @@ service cloud.firestore {
       ${total === 0 ? `<p style="color:var(--muted)">No mobile submissions yet. Submit an application in HalaLink Mobile to see it appear here automatically.</p>` : `
         <table>
           <thead>
-            <tr><th>Ref</th><th>Company</th><th>Scope</th><th>Docs</th><th>Stage</th><th>Action</th></tr>
+            <tr><th>Ref</th><th>Company</th><th>Scope</th><th>Docs</th><th>Current Flowchart Stage</th><th>Action</th></tr>
           </thead>
           <tbody>
             ${state.apps.map((a) => {
         const ready = (a.docs || []).filter((d) => d.state === 'ok').length;
-        const [cls, lbl] = stageBadge(a.stage);
+        const currentSt = computeStage(a);
+        const [cls, lbl] = stageBadge(currentSt);
         return `
                 <tr>
                   <td class="mono" style="font-weight:600">${esc(a.ref)}</td>
@@ -944,7 +1798,9 @@ service cloud.firestore {
         return `<div class="card"><p style="color:var(--muted)">No applications received yet.</p></div>`;
       }
       const app = getSelectedApp();
-      const [cls, lbl] = stageBadge(app.stage);
+      const currentSt = computeStage(app);
+      const [cls, lbl] = stageBadge(currentSt);
+      const isReturned = currentSt.includes('Incomplete') || currentSt.includes('With NCR') || currentSt.includes('Non-Compliance');
 
       return `
     <div class="split">
@@ -956,7 +1812,7 @@ service cloud.firestore {
               <strong>${esc(a.company)}</strong>
               <span class="mono" style="font-size:12px">${esc(a.ref)}</span>
             </div>
-            <div style="font-size:12px;color:var(--muted)">${esc(a.scope)} &middot; ${esc(a.stage)}</div>
+            <div style="font-size:12px;color:var(--muted)">${esc(a.scope)} &middot; ${esc(computeStage(a))}</div>
           </button>
         `).join('')}
       </div>
@@ -970,17 +1826,28 @@ service cloud.firestore {
           <span class="badge ${cls}">${esc(lbl)}</span>
         </div>
 
+        ${isReturned ? `
+          <div class="alert-banner" style="margin-bottom:14px">
+            <div>
+              <strong>Pending Completion / Returned to Stage 1:</strong>
+              <div style="margin-top:2px">${esc(app.fatwaNote || app.auditFindingNote || app.techReviewNote || 'Awaiting client updates and resubmission.')}</div>
+            </div>
+          </div>
+        ` : ''}
+
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px;padding:12px;background:var(--subtle);border-radius:10px;border:1px solid var(--border-soft)">
+          <div><div style="font-size:12px;color:var(--muted)">Stage 1: Letter of Intent</div><div><span class="badge b-ok">Signed &amp; Submitted</span></div></div>
+          <div><div style="font-size:12px;color:var(--muted)">Certification Scope</div><div>${esc(app.scope)}</div></div>
           <div><div style="font-size:12px;color:var(--muted)">Email</div><div>${esc(app.email)}</div></div>
           <div><div style="font-size:12px;color:var(--muted)">Phone</div><div class="mono">${esc(app.phone)}</div></div>
-          <div><div style="font-size:12px;color:var(--muted)">Certification Scope</div><div>${esc(app.scope)}</div></div>
-          <div><div style="font-size:12px;color:var(--muted)">Products</div><div>${esc((app.products || []).join(', ') || 'None')}</div></div>
+          <div style="grid-column:1 / -1"><div style="font-size:12px;color:var(--muted)">Products for Certification</div><div>${esc((app.products || []).join(', ') || 'None')}</div></div>
         </div>
 
         <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <button class="btn btn-primary" data-nav="documents">Inspect Documents</button>
+          <button class="btn btn-primary" data-nav="documents">Stage 2: Technical Review</button>
+          <button class="btn" data-nav="evaluation">Stages 3–5: Audit, Lab &amp; Fatwa</button>
+          <button class="btn" data-nav="certificates">Stages 6–7: Cert &amp; Monitoring</button>
           <button class="btn" data-nav="messages">Message Applicant</button>
-          <button class="btn" data-togglecert="${esc(app.id)}">${app.certPaid ? 'Revoke Certificate' : 'Approve &amp; Issue Certificate'}</button>
         </div>
       </div>
     </div>
@@ -989,9 +1856,13 @@ service cloud.firestore {
 
     function renderDocuments() {
       if (state.apps.length === 0) {
-        return `<div class="card"><p style="color:var(--muted)">No applications available for document review.</p></div>`;
+        return `<div class="card"><p style="color:var(--muted)">No applications available for Technical Review.</p></div>`;
       }
       const app = getSelectedApp();
+      const attachedCount = (app.docs || []).filter((d) => d.hasCloudFile).length;
+      const allApproved = (app.docs || []).length > 0 && (app.docs || []).every((d) => d.state === 'ok');
+      const trStatus = app.techReviewStatus || (allApproved ? 'complete' : 'pending');
+
       return `
     <div class="split">
       <div class="card">
@@ -999,17 +1870,44 @@ service cloud.firestore {
         ${state.apps.map((a) => `
           <button type="button" class="app-item ${app && app.id === a.id ? 'on' : ''}" data-selectapp="${esc(a.id)}">
             <strong>${esc(a.company)}</strong>
-            <div style="font-size:12px;color:var(--muted)">${(a.docs || []).filter((d) => d.state === 'ok').length}/${(a.docs || []).length} Verified</div>
+            <div style="font-size:12px;color:var(--muted)">${(a.docs || []).filter((d) => d.state === 'ok').length}/${(a.docs || []).length} Approved &middot; ${esc(a.techReviewStatus === 'complete' ? 'Complete' : a.techReviewStatus === 'incomplete' ? 'Incomplete' : 'In Review')}</div>
           </button>
         `).join('')}
       </div>
 
       <div class="card">
-        <h2 style="font-size:17px;font-weight:700;margin-bottom:4px">Compliance Documents — ${esc(app.company)}</h2>
-        <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Review AI pre-check notes, preview uploaded files, and approve or request fixes.</p>
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;margin-bottom:14px">
+          <div>
+            <h2 style="font-size:17px;font-weight:700;margin-bottom:4px">Stage 2: Technical Review (Record / Documentation) — ${esc(app.company)}</h2>
+            <p style="font-size:12.5px;color:var(--muted)">Proofread with Gemini AI and manually approve each record, then issue the Stage 2 Technical Review decision below.</p>
+          </div>
+          ${attachedCount > 0 ? `
+            <button type="button" class="btn btn-ai" data-aiproofreadall="${esc(app.id)}" ${state.aiBatchBusy ? 'disabled' : ''}>
+              ${state.aiBatchBusy ? '<span class="spinner-inline"></span> Proofreading All...' : `AI Proofread All (${attachedCount})`}
+            </button>
+          ` : ''}
+        </div>
+
+        <div class="stage-gate-card" style="background:var(--subtle)">
+          <div class="gate-header">
+            <div>
+              <strong>Stage 2 Flowchart Decision Gate</strong>
+              <div style="font-size:12px;color:var(--muted)">Complete Documentation advances to <strong>Stage 3: Audit Inspection</strong>. Incomplete Documentation loops back to <strong>Pending Completion (Stage 1)</strong>.</div>
+            </div>
+            <span class="badge ${trStatus === 'complete' ? 'b-ok' : trStatus === 'incomplete' ? 'b-bad' : 'b-warn'}">
+              ${trStatus === 'complete' ? 'Complete Documentation' : trStatus === 'incomplete' ? 'Incomplete Documentation' : 'Pending Review'}
+            </span>
+          </div>
+          ${app.techReviewNote ? `<div style="font-size:12.5px;margin-top:6px"><strong>Review Note:</strong> ${esc(app.techReviewNote)}</div>` : ''}
+          <div class="gate-actions">
+            <button type="button" class="btn btn-primary" data-opengate="tech_review:complete">Complete Documentation &rarr; Stage 3 Audit</button>
+            <button type="button" class="btn btn-warn" data-opengate="tech_review:incomplete">Incomplete Documentation &rarr; Pending Completion</button>
+          </div>
+        </div>
 
         ${(app.docs || []).map((doc, idx) => {
         const [cls, lbl] = docBadge(doc.state);
+        const isBusy = Boolean(state.aiBusyMap[`${app.id}:${idx}`]);
         return `
             <div class="doc-row">
               <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px">
@@ -1019,11 +1917,19 @@ service cloud.firestore {
               <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px">
                 File: <span class="mono">${esc(doc.fileName || 'No file attached')}</span>
               </div>
-              ${doc.note ? `<div style="font-size:12.5px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-soft);margin-bottom:10px">${esc(doc.note)}</div>` : ''}
-              <div style="display:flex;gap:8px;flex-wrap:wrap">
-                ${doc.hasCloudFile ? `<button class="btn" data-previewdoc="${idx}">View Attachment</button>` : ''}
-                <button class="btn btn-primary" data-approvedoc="${idx}">Approve</button>
-                <button class="btn btn-warn" data-fixdoc="${idx}">Request Fix</button>
+              ${doc.note ? `<div style="font-size:12.5px;padding:8px 10px;border-radius:8px;background:var(--surface);border:1px solid var(--border-soft);margin-bottom:10px"><strong>Accreditor Status Note:</strong> ${esc(doc.note)}</div>` : ''}
+
+              ${renderAiReportCard(doc, app.id, idx)}
+
+              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+                ${doc.hasCloudFile ? `
+                  <button type="button" class="btn" data-previewdoc="${idx}">View Attachment</button>
+                  <button type="button" class="btn btn-ai" data-aiproofread="${idx}" ${isBusy || state.aiBatchBusy ? 'disabled' : ''}>
+                    ${isBusy ? '<span class="spinner-inline"></span> Proofreading...' : (doc.aiReport ? 'Re-run AI Proofread' : 'AI Proofread')}
+                  </button>
+                ` : ''}
+                <button type="button" class="btn btn-primary" data-approvedoc="${idx}">Approve</button>
+                <button type="button" class="btn btn-warn" data-openfixmodal="${idx}">Request Fix</button>
               </div>
             </div>
           `;
@@ -1033,11 +1939,109 @@ service cloud.firestore {
   `;
     }
 
-    function renderMessages() {
+    function renderEvaluation() {
       if (state.apps.length === 0) {
-        return `<div class="card"><p style="color:var(--muted)">No applicant threads yet.</p></div>`;
+        return `<div class="card"><p style="color:var(--muted)">No applications available for Audit, Laboratory Analysis, or Fatwa Review.</p></div>`;
       }
       const app = getSelectedApp();
+      const trComplete = app.techReviewStatus === 'complete' || ((app.docs || []).length > 0 && (app.docs || []).every((d) => d.state === 'ok') && app.techReviewStatus !== 'incomplete');
+      const auditFinding = app.auditFinding || 'pending';
+      const labStatus = app.labStatus || 'pending';
+      const fatwaDecision = app.fatwaDecision || 'pending';
+
+      return `
+    <div class="split">
+      <div class="card">
+        <div style="font-weight:700;margin-bottom:10px">Select Applicant</div>
+        ${state.apps.map((a) => `
+          <button type="button" class="app-item ${app && app.id === a.id ? 'on' : ''}" data-selectapp="${esc(a.id)}">
+            <strong>${esc(a.company)}</strong>
+            <div style="font-size:12px;color:var(--muted)">${esc(computeStage(a))}</div>
+          </button>
+        `).join('')}
+      </div>
+
+      <div>
+        <!-- STAGE 3: AUDIT INSPECTION (Verification) -->
+        <div class="stage-gate-card ${!trComplete ? 'locked' : ''}">
+          <div class="gate-header">
+            <div>
+              <span class="mono" style="font-size:11.5px;font-weight:700;color:var(--brand)">STAGE 3 &middot; VERIFICATION</span>
+              <h2 style="font-size:17px;font-weight:700">3. Audit Inspection (Findings)</h2>
+            </div>
+            <span class="badge ${auditFinding === 'without_ncr' ? 'b-ok' : auditFinding === 'with_ncr' ? 'b-bad' : 'b-warn'}">
+              ${auditFinding === 'without_ncr' ? 'WITHOUT NCR' : auditFinding === 'with_ncr' ? 'WITH NCR (Returned)' : 'Pending Inspection'}
+            </span>
+          </div>
+          <p style="font-size:13px;color:var(--muted)">
+            Applicant On-Site Readiness Checklist: <strong>${app.auditDone ? 'Completed by Applicant' : 'In Progress'}</strong>.
+            Record official verification findings: <strong>WITHOUT NCR</strong> advances to Stage 4 Laboratory Analysis; <strong>WITH NCR</strong> returns to Pending Completion (Stage 1).
+          </p>
+          ${app.auditFindingNote ? `<div style="font-size:12.5px;padding:8px 10px;border-radius:8px;background:var(--subtle);border:1px solid var(--border-soft);margin-top:8px"><strong>Audit Findings Note:</strong> ${esc(app.auditFindingNote)}</div>` : ''}
+          <div class="gate-actions">
+            <button type="button" class="btn btn-primary" data-opengate="audit_finding:without_ncr">WITHOUT NCR &rarr; Stage 4 Lab Analysis</button>
+            <button type="button" class="btn btn-danger" data-opengate="audit_finding:with_ncr">WITH NCR &rarr; Pending Completion</button>
+          </div>
+        </div>
+
+        <!-- STAGE 4: LABORATORY ANALYSIS (Sampling) -->
+        <div class="stage-gate-card ${auditFinding !== 'without_ncr' ? 'locked' : ''}">
+          <div class="gate-header">
+            <div>
+              <span class="mono" style="font-size:11.5px;font-weight:700;color:var(--brand)">STAGE 4 &middot; SAMPLING</span>
+              <h2 style="font-size:17px;font-weight:700">4. Laboratory Analysis (Najis Screening)</h2>
+            </div>
+            <span class="badge ${labStatus === 'negative_najis' ? 'b-ok' : labStatus === 'positive_najis' ? 'b-bad' : 'b-warn'}">
+              ${labStatus === 'negative_najis' ? 'FINDINGS: Negative for Najis' : labStatus === 'positive_najis' ? 'FINDINGS: Positive for Najis' : 'Awaiting Lab Results'}
+            </span>
+          </div>
+          <p style="font-size:13px;color:var(--muted)">
+            Record laboratory sampling results for Najis / Haram contaminants. Both findings proceed to <strong>Stage 5: Fatwa Recommendations (Ulama Decisions)</strong>.
+          </p>
+          ${app.labSampleRef || app.labNote ? `
+            <div style="font-size:12.5px;padding:8px 10px;border-radius:8px;background:var(--subtle);border:1px solid var(--border-soft);margin-top:8px">
+              ${app.labSampleRef ? `<div><strong>Sample Ref:</strong> <span class="mono">${esc(app.labSampleRef)}</span></div>` : ''}
+              ${app.labNote ? `<div><strong>Lab Report Summary:</strong> ${esc(app.labNote)}</div>` : ''}
+            </div>
+          ` : ''}
+          <div class="gate-actions">
+            <button type="button" class="btn btn-primary" data-opengate="lab_analysis:negative_najis">FINDINGS: Negative for Najis &rarr; Fatwa</button>
+            <button type="button" class="btn btn-danger" data-opengate="lab_analysis:positive_najis">FINDINGS: Positive for Najis &rarr; Fatwa</button>
+          </div>
+        </div>
+
+        <!-- STAGE 5: FATWA RECOMMENDATIONS (Ulama Decisions) -->
+        <div class="stage-gate-card ${labStatus === 'pending' ? 'locked' : ''}">
+          <div class="gate-header">
+            <div>
+              <span class="mono" style="font-size:11.5px;font-weight:700;color:var(--brand)">STAGE 5 &middot; ULAMA DECISIONS</span>
+              <h2 style="font-size:17px;font-weight:700">5. Fatwa Recommendations</h2>
+            </div>
+            <span class="badge ${fatwaDecision === 'compliance' ? 'b-ok' : fatwaDecision === 'non_compliance' ? 'b-bad' : 'b-warn'}">
+              ${fatwaDecision === 'compliance' ? 'COMPLIANCE (Approved)' : fatwaDecision === 'non_compliance' ? 'NON-COMPLIANCE (Returned)' : 'Pending Ulama Decision'}
+            </span>
+          </div>
+          <p style="font-size:13px;color:var(--muted)">
+            <strong>COMPLIANCE</strong> advances to <strong>Stage 6 (Award of Halal Certification &amp; Halal Logo)</strong>.
+            <strong>NON-COMPLIANCE</strong> issues a non-issuance notice and returns the application to Stage 1.
+          </p>
+          ${app.fatwaNote ? `<div style="font-size:12.5px;padding:8px 10px;border-radius:8px;background:var(--subtle);border:1px solid var(--border-soft);margin-top:8px"><strong>Ulama Council Resolution:</strong> ${esc(app.fatwaNote)}</div>` : ''}
+          <div class="gate-actions">
+            <button type="button" class="btn btn-primary" data-opengate="fatwa_decision:compliance">COMPLIANCE &rarr; Stage 6 Award Cert &amp; Logo</button>
+            <button type="button" class="btn btn-danger" data-opengate="fatwa_decision:non_compliance">NON-COMPLIANCE &rarr; Return to Client</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+    }
+
+    function renderMessages() {
+      if (state.apps.length === 0) {
+        return `<div class="card"><p style="color:var(--muted)">No applicant conversations yet.</p></div>`;
+      }
+      const app = getSelectedApp();
+      const msgs = Array.isArray(app.messages) ? app.messages : [];
       return `
     <div class="split">
       <div class="card">
@@ -1045,15 +2049,15 @@ service cloud.firestore {
         ${state.apps.map((a) => `
           <button type="button" class="app-item ${app && app.id === a.id ? 'on' : ''}" data-selectapp="${esc(a.id)}">
             <strong>${esc(a.company)}</strong>
-            <div style="font-size:12px;color:var(--muted)">${esc(a.ref)}</div>
+            <div style="font-size:12px;color:var(--muted)">${(a.messages || []).length} messages</div>
           </button>
         `).join('')}
       </div>
 
       <div class="card">
-        <h2 style="font-size:17px;font-weight:700;margin-bottom:12px">Conversation with ${esc(app.company)}</h2>
-        <div style="max-height:360px;overflow-y:auto;padding:8px;border:1px solid var(--border-soft);border-radius:10px;margin-bottom:12px;background:var(--surface)">
-          ${(app.messages || []).map((m) => `
+        <h2 style="font-size:17px;font-weight:700;margin-bottom:12px">Chat with ${esc(app.company)}</h2>
+        <div style="max-height:380px;overflow-y:auto;padding-right:4px;margin-bottom:12px">
+          ${msgs.map((m) => `
             <div class="bubble ${!m.me ? 'me' : ''}">
               <small>${esc(m.from)} &middot; ${esc(m.time)}</small>
               <div>${esc(m.text)}</div>
@@ -1061,8 +2065,8 @@ service cloud.firestore {
           `).join('')}
         </div>
         <div style="display:flex;gap:8px">
-          <input id="desk-msg-inp" class="inp" placeholder="Write a message to applicant..." value="${esc(state.msgDraft)}">
-          <button class="btn btn-primary" id="desk-send-msg">Send</button>
+          <input id="desk-msg-inp" class="inp" placeholder="Write a reply to ${esc(app.company)}..." value="${esc(state.msgDraft)}">
+          <button type="button" class="btn btn-primary" id="btn-send-desk">Send</button>
         </div>
       </div>
     </div>
@@ -1070,66 +2074,232 @@ service cloud.firestore {
     }
 
     function renderCertificates() {
+      const app = getSelectedApp();
       return `
-    <div class="card">
-      <h2 style="font-size:17px;font-weight:700;margin-bottom:4px">Issued &amp; Pending Halal Certificates</h2>
-      <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Manage digital Halal certificate status across all applicants.</p>
+    <div class="card" style="margin-bottom:16px">
+      <h2 style="font-size:17px;font-weight:700;margin-bottom:4px">Stage 6: Award of Halal Certification &amp; Halal Logo</h2>
+      <p style="font-size:12.5px;color:var(--muted);margin-bottom:14px">Issued upon Ulama Fatwa Compliance (Stage 5) and issuance settlement. Awarded certificates automatically enter Stage 7 Monitoring.</p>
       ${state.apps.length === 0 ? `<p style="color:var(--muted)">No applications yet.</p>` : `
         <table>
           <thead>
-            <tr><th>Certificate ID</th><th>Company</th><th>Valid Until</th><th>Status</th><th>Action</th></tr>
+            <tr><th>Certificate ID</th><th>Company</th><th>Fatwa Decision</th><th>Valid Until</th><th>Stage 6 Status</th><th>Action</th></tr>
           </thead>
           <tbody>
-            ${state.apps.map((a) => `
+            ${state.apps.map((a) => {
+        const fatwaOk = a.fatwaDecision === 'compliance';
+        return `
               <tr>
                 <td class="mono" style="font-weight:600">${esc(a.certId || a.ref)}</td>
                 <td>${esc(a.company)}</td>
+                <td><span class="badge ${fatwaOk ? 'b-ok' : a.fatwaDecision === 'non_compliance' ? 'b-bad' : 'b-neutral'}">${fatwaOk ? 'Compliance' : a.fatwaDecision === 'non_compliance' ? 'Non-Compliance' : 'Pending'}</span></td>
                 <td class="mono">${esc(a.certValidUntil || 'Dec 2027')}</td>
-                <td><span class="badge ${a.certPaid ? 'b-ok' : 'b-warn'}">${a.certPaid ? 'Issued / Active' : 'Pending Issuance'}</span></td>
-                <td><button class="btn ${a.certPaid ? '' : 'btn-primary'}" data-togglecert="${esc(a.id)}">${a.certPaid ? 'Revoke' : 'Issue Certificate'}</button></td>
+                <td><span class="badge ${a.certPaid ? 'b-ok' : 'b-warn'}">${a.certPaid ? 'Certificate & Logo Awarded' : 'Pending Issuance'}</span></td>
+                <td><button class="btn ${a.certPaid ? '' : 'btn-primary'}" data-togglecert="${esc(a.id)}">${a.certPaid ? 'Revoke' : 'Award Cert & Logo'}</button></td>
               </tr>
-            `).join('')}
+            `;
+      }).join('')}
           </tbody>
         </table>
       `}
     </div>
+
+    ${app ? `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+          <div>
+            <span class="mono" style="font-size:11.5px;font-weight:700;color:var(--brand)">STAGE 7 &middot; FOLLOW UP</span>
+            <h2 style="font-size:17px;font-weight:700">7. Post-Certification Monitoring — ${esc(app.company)}</h2>
+            <p style="font-size:12.5px;color:var(--muted)">Log periodic surveillance inspections, market sampling, and Halal compliance follow-ups.</p>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button type="button" class="btn btn-primary" data-opengate="monitoring_log:compliant" ${!app.certPaid ? 'disabled' : ''}>Log Compliant Follow-Up</button>
+            <button type="button" class="btn btn-warn" data-opengate="monitoring_log:followup_required" ${!app.certPaid ? 'disabled' : ''}>Flag Surveillance Follow-Up</button>
+          </div>
+        </div>
+
+        ${!app.certPaid ? `<p style="color:var(--muted);font-size:13px">Monitoring (Stage 7) activates once Stage 6 Halal Certification &amp; Halal Logo is awarded.</p>` : `
+          ${Array.isArray(app.monitoringLogs) && app.monitoringLogs.length > 0 ? `
+            <table>
+              <thead><tr><th>Date</th><th>Surveillance Status</th><th>Inspector Follow-Up Notes</th></tr></thead>
+              <tbody>
+                ${app.monitoringLogs.map((log) => `
+                  <tr>
+                    <td class="mono">${esc(log.date)}</td>
+                    <td><span class="badge ${String(log.status).includes('Compliant') ? 'b-ok' : 'b-warn'}">${esc(log.status)}</span></td>
+                    <td>${esc(log.note)}</td>
+                  </tr>
+                `).join('')}
+              </tbody>
+            </table>
+          ` : `<p style="color:var(--muted);font-size:13px">Active in Stage 7 Monitoring. No surveillance logs recorded yet.</p>`}
+        `}
+      </div>
+    ` : ''}
   `;
+    }
+
+    function renderModals() {
+      const modalArea = document.getElementById('modal-area');
+
+      // 1. Attachment Preview & Download Modal
+      if (state.previewModal) {
+        const pm = state.previewModal;
+        const isImg = (pm.fileType || '').startsWith('image/');
+        const isPdf = (pm.fileType || '').includes('pdf');
+        modalArea.innerHTML = `
+          <div class="modal-backdrop">
+            <div class="modal-box">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap">
+                <div>
+                  <h2 style="font-size:17px;font-weight:700">${esc(pm.docName)}</h2>
+                  <div style="font-size:12px;color:var(--muted)">File: <span class="mono">${esc(pm.fileName)}</span></div>
+                </div>
+                <div style="display:flex;gap:8px;align-items:center">
+                  ${pm.dataUrl ? `<a class="btn btn-primary" href="${pm.dataUrl}" download="${esc(pm.fileName || 'document')}">Download File</a>` : ''}
+                  <button type="button" class="btn" id="btn-close-preview">Close</button>
+                </div>
+              </div>
+              ${pm.loading ? `<p style="padding:20px 0;text-align:center;color:var(--muted)"><span class="spinner-inline"></span> Loading attachment from Firebase Cloud...</p>` : ''}
+              ${!pm.loading && isImg ? `<img src="${pm.dataUrl}" alt="${esc(pm.fileName)}" style="max-width:100%;max-height:70vh;display:block;margin:0 auto;border-radius:8px;border:1px solid var(--border)">` : ''}
+              ${!pm.loading && isPdf ? `<iframe src="${pm.dataUrl}" style="width:100%;height:70vh;border:1px solid var(--border);border-radius:8px"></iframe>` : ''}
+              ${!pm.loading && !isImg && !isPdf && pm.extractedText ? `
+                <div>
+                  <div style="font-size:12px;font-weight:600;color:var(--muted);margin-bottom:6px">Extracted Document Text Preview:</div>
+                  <div class="docx-preview-box">${esc(pm.extractedText)}</div>
+                </div>
+              ` : ''}
+              ${!pm.loading && !isImg && !isPdf && !pm.extractedText ? `
+                <p style="color:var(--muted);padding:12px 0">File ready: <span class="mono">${esc(pm.fileName)}</span>. Click <strong>Download File</strong> above to open it on your computer.</p>
+              ` : ''}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 2. Gemini AI Proofreader Key Configuration Modal
+      if (state.aiSettingsModal) {
+        const currentKey = getGeminiApiKey();
+        modalArea.innerHTML = `
+          <div class="modal-backdrop">
+            <div class="modal-box modal-sm">
+              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+                <h2 style="font-size:17px;font-weight:700">Gemini AI Proofreader Setup</h2>
+                <span class="badge b-ai">Desktop Only</span>
+              </div>
+              <p style="font-size:13px;color:var(--muted);margin-bottom:12px">
+                Enter your Google Gemini API key to enable AI-assisted proofreading of applicant documents (Images, PDFs, and Word .docx files). AI reports are strictly advisory and never approve or reject documents without your manual click.
+              </p>
+              <label style="display:block;font-size:12.5px;font-weight:600;margin-bottom:6px">Gemini API Key (stored locally on this desktop)</label>
+              <input id="desk-gemini-key-inp" class="inp mono" type="password" placeholder="AIzaSy..." value="${esc(currentKey)}">
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:16px">
+                <button type="button" class="btn" id="btn-cancel-ai-settings">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btn-save-ai-settings">Save API Key</button>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 3. Manual Request Fix Note Modal (Accreditor Permission Confirmation)
+      if (state.fixNoteModal) {
+        const fm = state.fixNoteModal;
+        modalArea.innerHTML = `
+          <div class="modal-backdrop">
+            <div class="modal-box modal-sm">
+              <h2 style="font-size:17px;font-weight:700;margin-bottom:4px">Request Fix — ${esc(fm.docName)}</h2>
+              <p style="font-size:12.5px;color:var(--muted);margin-bottom:12px">
+                Review or customize the instructions that will be sent to the applicant for this document:
+              </p>
+              <textarea id="desk-fix-note-inp" class="inp" placeholder="Specify what needs to be corrected or re-uploaded...">${esc(fm.note)}</textarea>
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+                <button type="button" class="btn" id="btn-cancel-fix-modal">Cancel</button>
+                <button type="button" class="btn btn-warn" id="btn-confirm-fix-modal">Send Fix Request</button>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      // 4. Flowchart Decision Gate Modal (Stages 2, 3, 4, 5, and 7)
+      if (state.gateDecisionModal) {
+        const gm = state.gateDecisionModal;
+        const isLab = gm.gateType === 'lab_analysis';
+        modalArea.innerHTML = `
+          <div class="modal-backdrop">
+            <div class="modal-box modal-sm">
+              <h2 style="font-size:17px;font-weight:700;margin-bottom:6px">${esc(gm.title)}</h2>
+              <p style="font-size:13px;color:var(--muted);margin-bottom:12px">${esc(gm.subtitle)}</p>
+              ${isLab ? `
+                <label style="display:block;font-size:12.5px;font-weight:600;margin-bottom:4px">Laboratory Sample Reference ID</label>
+                <input id="desk-gate-sample-inp" class="inp mono" style="margin-bottom:10px" value="${esc(gm.sampleRef || '')}" placeholder="LAB-2026-001">
+              ` : ''}
+              <label style="display:block;font-size:12.5px;font-weight:600;margin-bottom:4px">Official Remarks / Findings (Synced to Applicant)</label>
+              <textarea id="desk-gate-note-inp" class="inp" placeholder="Enter official decision notes...">${esc(gm.note || '')}</textarea>
+              <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+                <button type="button" class="btn" id="btn-cancel-gate-modal">Cancel</button>
+                <button type="button" class="btn btn-primary" id="btn-confirm-gate-modal">Confirm Decision</button>
+              </div>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      modalArea.innerHTML = '';
     }
 
     function render() {
       const labelMap = {
-        overview: 'Overview',
-        applications: 'Applications',
-        documents: 'Document review',
+        overview: 'Overview & 7-Step Process',
+        applications: '1. Applications (Letter of Intent)',
+        documents: '2. Technical Review (Documentation)',
+        evaluation: '3–5. Audit, Lab & Fatwa Decisions',
         messages: 'Messages',
-        certificates: 'Certificates'
+        certificates: '6–7. Certificate, Logo & Monitoring'
       };
       document.getElementById('crumb').textContent = `Workspace / ${labelMap[state.tab] || 'Overview'}`;
       document.getElementById('page-title').textContent = labelMap[state.tab] || 'Overview';
 
+      const aiBtn = document.getElementById('btn-ai-settings');
+      if (aiBtn) {
+        const hasKey = Boolean(getGeminiApiKey());
+        aiBtn.textContent = hasKey ? 'AI Proofreader: Ready' : 'Set AI Proofreader Key';
+      }
+
       document.getElementById('nav-list').innerHTML = NAV_ITEMS.map(([id, label]) => `
-    <button class="nav-btn ${state.tab === id ? 'on' : ''}" data-nav="${id}">
+    <button type="button" class="nav-btn ${state.tab === id ? 'on' : ''}" data-nav="${id}">
       <span>${label}</span>
       ${id === 'applications' ? `<span class="nav-pill">${state.apps.length}</span>` : ''}
     </button>
   `).join('');
 
-      const isLive = state.status === 'online';
-      document.getElementById('sync-box').innerHTML = `
-    <div style="font-weight:600;margin-bottom:4px">
-      <span class="status-dot ${isLive ? 'dot-live' : 'dot-off'}"></span>
-      ${isLive ? 'Firebase Live' : 'Firebase Offline'}
+      document.getElementById('sidebar-footer').innerHTML = `
+    <div class="sync-box">
+      <div style="font-weight:600;margin-bottom:4px">
+        <span class="status-dot ${state.status === 'online' ? 'dot-live' : 'dot-off'}"></span>
+        ${state.status === 'online' ? 'Firebase Cloud Live' : state.status === 'checking' ? 'Connecting...' : 'Sync Error'}
+      </div>
+      <div style="color:var(--muted)">Project: <span class="mono">halalink</span></div>
+      <div style="color:var(--muted)">Submissions: <strong class="mono">${state.apps.length}</strong></div>
+      <div style="color:var(--muted);margin-top:4px;padding-top:4px;border-top:1px solid var(--border-soft)">
+        ${currentUser && !currentUser.isAnonymous
+          ? `Signed in: <strong>${esc(currentUser.email || 'Accreditor')}</strong> <button type="button" class="btn btn-sm" id="btn-signout-desk" style="margin-top:6px;width:100%">Sign Out</button>`
+          : `Role: Accreditor Workstation <button type="button" class="btn btn-sm" id="btn-signin-desk" style="margin-top:6px;width:100%">Accreditor Sign In</button>`}
+      </div>
     </div>
-    <div style="font-weight:600">Halal Accreditation Body</div>
-    <div style="color:var(--muted)">Project: HalaLink</div>
   `;
 
       document.getElementById('error-area').innerHTML = state.error ? `
     <div class="alert-banner">
-      <span>${esc(state.error)}</span>
+      <div>
+        <strong>Cloud Connection Issue:</strong> ${esc(state.error)}
+      </div>
       <div style="display:flex;gap:8px">
-        <button class="btn" id="btn-copy-rules">Copy Firestore Rules</button>
-        <button class="btn" id="btn-signin-desk">Sign In</button>
+        <button class="btn" id="btn-copy-rules">Copy Open Rules</button>
+        <button class="btn" id="btn-signin-desk-err">Sign In</button>
       </div>
     </div>
   ` : '';
@@ -1138,30 +2308,11 @@ service cloud.firestore {
       if (state.tab === 'overview') content.innerHTML = renderOverview();
       else if (state.tab === 'applications') content.innerHTML = renderApplications();
       else if (state.tab === 'documents') content.innerHTML = renderDocuments();
+      else if (state.tab === 'evaluation') content.innerHTML = renderEvaluation();
       else if (state.tab === 'messages') content.innerHTML = renderMessages();
       else if (state.tab === 'certificates') content.innerHTML = renderCertificates();
 
-      const modalArea = document.getElementById('modal-area');
-      if (state.previewModal) {
-        const pm = state.previewModal;
-        const isImg = (pm.fileType || '').startsWith('image/');
-        const isPdf = (pm.fileType || '').includes('pdf');
-        modalArea.innerHTML = `
-      <div class="modal-backdrop">
-        <div class="modal-box">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
-            <strong style="font-size:16px">${esc(pm.fileName)}</strong>
-            <button class="btn" id="btn-close-preview">Close</button>
-          </div>
-          ${isImg ? `<img src="${pm.dataUrl}" alt="${esc(pm.fileName)}" style="max-width:100%;border-radius:8px;display:block;margin:0 auto">` : ''}
-          ${isPdf ? `<iframe src="${pm.dataUrl}" style="width:100%;height:65vh;border:1px solid var(--border);border-radius:8px"></iframe>` : ''}
-          ${!isImg && !isPdf ? `<p style="color:var(--muted)">File downloaded/ready: <span class="mono">${esc(pm.fileName)}</span></p>` : ''}
-        </div>
-      </div>
-    `;
-      } else {
-        modalArea.innerHTML = '';
-      }
+      renderModals();
     }
 
     // =========================================================================
@@ -1170,6 +2321,15 @@ service cloud.firestore {
     document.addEventListener('input', (e) => {
       if (e.target && e.target.id === 'desk-msg-inp') {
         state.msgDraft = e.target.value;
+      }
+      if (e.target && e.target.id === 'desk-fix-note-inp' && state.fixNoteModal) {
+        state.fixNoteModal.note = e.target.value;
+      }
+      if (e.target && e.target.id === 'desk-gate-note-inp' && state.gateDecisionModal) {
+        state.gateDecisionModal.note = e.target.value;
+      }
+      if (e.target && e.target.id === 'desk-gate-sample-inp' && state.gateDecisionModal) {
+        state.gateDecisionModal.sampleRef = e.target.value;
       }
     });
 
@@ -1186,36 +2346,179 @@ service cloud.firestore {
       if (!btn) return;
       const d = btn.dataset;
 
-      if (btn.id === 'btn-sync') return syncNow();
-      if (btn.id === 'btn-reset') return resetAllCloudData();
+      // Gemini AI Key Settings Modal
+      if (btn.id === 'btn-ai-settings') {
+        state.aiSettingsModal = true;
+        return render();
+      }
+      if (btn.id === 'btn-cancel-ai-settings') {
+        state.aiSettingsModal = false;
+        return render();
+      }
+      if (btn.id === 'btn-save-ai-settings') {
+        const inp = document.getElementById('desk-gemini-key-inp');
+        saveGeminiApiKey(inp ? inp.value : '');
+        state.aiSettingsModal = false;
+        return render();
+      }
+
+      // Request Fix Note Modal (Manual Accreditor Permission)
+      if (d.openfixmodal !== undefined) {
+        const app = getSelectedApp();
+        const idx = Number(d.openfixmodal);
+        const docItem = app && app.docs && app.docs[idx];
+        if (!app || !docItem) return;
+        state.fixNoteModal = {
+          appId: app.id,
+          docIndex: idx,
+          docName: docItem.name,
+          note: (docItem.aiReport && docItem.aiReport.suggestedFixNote) || docItem.note || 'Please re-upload a clearer or updated version of this document.'
+        };
+        return render();
+      }
+
+      if (d.useainote !== undefined) {
+        const app = getSelectedApp();
+        const idx = Number(d.useainote);
+        const docItem = app && app.docs && app.docs[idx];
+        if (!app || !docItem) return;
+        state.fixNoteModal = {
+          appId: app.id,
+          docIndex: idx,
+          docName: docItem.name,
+          note: (docItem.aiReport && docItem.aiReport.suggestedFixNote) || 'Please review the AI proofreading findings and re-upload.'
+        };
+        return render();
+      }
+
+      if (btn.id === 'btn-cancel-fix-modal') {
+        state.fixNoteModal = null;
+        return render();
+      }
+
+      if (btn.id === 'btn-confirm-fix-modal' && state.fixNoteModal) {
+        const fm = state.fixNoteModal;
+        const cleanNote = (fm.note || '').trim() || 'Accreditor requested a clearer or updated document upload.';
+        state.fixNoteModal = null;
+        return updateDocDecision(fm.appId, fm.docIndex, 'fix', cleanNote);
+      }
+
+      // Official Flowchart Decision Gate Modal Triggers
+      if (d.opengate) {
+        const app = getSelectedApp();
+        if (!app) return;
+        const [gateType, decision] = d.opengate.split(':');
+        const presets = {
+          'tech_review:complete': {
+            title: 'Stage 2: Complete Documentation',
+            subtitle: 'Confirm all records & documents are complete and advance applicant to Stage 3: Audit Inspection.',
+            note: 'All required documentation verified complete. Proceeding to Stage 3 Audit Inspection.'
+          },
+          'tech_review:incomplete': {
+            title: 'Stage 2: Incomplete Documentation',
+            subtitle: 'Return application to Stage 1 (Pending Completion) so the applicant can supply missing or corrected records.',
+            note: 'Documentation incomplete. Please resolve flagged items and resubmit.'
+          },
+          'audit_finding:without_ncr': {
+            title: 'Stage 3 Audit: WITHOUT NCR',
+            subtitle: 'Confirm on-site verification passed without Non-Conformance Reports and advance to Stage 4: Laboratory Analysis.',
+            note: 'Audit inspection passed without NCR. Advancing to Stage 4 Laboratory Sampling.'
+          },
+          'audit_finding:with_ncr': {
+            title: 'Stage 3 Audit: WITH NCR',
+            subtitle: 'Issue Non-Conformance Report (NCR) and return applicant to Pending Completion (Stage 1) for corrective action.',
+            note: 'Non-Conformance Report (NCR) issued during audit inspection. Please submit corrective evidence.'
+          },
+          'lab_analysis:negative_najis': {
+            title: 'Stage 4 Lab: Negative for Najis',
+            subtitle: 'Record clean laboratory sampling result and forward to Stage 5: Fatwa Recommendations (Ulama Decisions).',
+            note: 'Laboratory analysis confirmed Negative for Najis / Haram substances.'
+          },
+          'lab_analysis:positive_najis': {
+            title: 'Stage 4 Lab: Positive for Najis',
+            subtitle: 'Record Positive for Najis finding and forward to Stage 5: Fatwa Recommendations (Ulama Decisions).',
+            note: 'Laboratory sample tested Positive for Najis. Referred to Ulama Council for Fatwa decision.'
+          },
+          'fatwa_decision:compliance': {
+            title: 'Stage 5 Fatwa: COMPLIANCE',
+            subtitle: 'Record Ulama Council Compliance approval and advance to Stage 6 (Award of Halal Certification & Halal Logo).',
+            note: 'Ulama Council issued Fatwa of Compliance. Approved for Halal Certification & Logo award.'
+          },
+          'fatwa_decision:non_compliance': {
+            title: 'Stage 5 Fatwa: NON-COMPLIANCE',
+            subtitle: 'Record Ulama Non-Compliance decision, notify client of non-issuance, and return application to Stage 1.',
+            note: 'Ulama Council issued Fatwa of Non-Compliance. Application returned without certification.'
+          },
+          'monitoring_log:compliant': {
+            title: 'Stage 7: Log Surveillance Follow-Up',
+            subtitle: 'Record periodic post-certification monitoring inspection result.',
+            note: 'Periodic surveillance follow-up completed. Facility remains in full Halal compliance.'
+          },
+          'monitoring_log:followup_required': {
+            title: 'Stage 7: Flag Surveillance Follow-Up',
+            subtitle: 'Record post-certification follow-up action required from the certificate holder.',
+            note: 'Surveillance follow-up required: please submit updated supplier Halal certificates.'
+          }
+        };
+        const cfg = presets[d.opengate] || { title: 'Confirm Stage Decision', subtitle: '', note: '' };
+        state.gateDecisionModal = {
+          appId: app.id,
+          gateType,
+          decision,
+          title: cfg.title,
+          subtitle: cfg.subtitle,
+          note: cfg.note,
+          sampleRef: app.labSampleRef || `LAB-${new Date().getFullYear()}-${String(Math.floor(100 + Math.random() * 900))}`
+        };
+        return render();
+      }
+
+      if (btn.id === 'btn-cancel-gate-modal') {
+        state.gateDecisionModal = null;
+        return render();
+      }
+
+      if (btn.id === 'btn-confirm-gate-modal' && state.gateDecisionModal) {
+        const gm = state.gateDecisionModal;
+        state.gateDecisionModal = null;
+        return applyFlowchartDecision(gm.appId, gm.gateType, gm.decision, (gm.note || '').trim(), {
+          sampleRef: (gm.sampleRef || '').trim()
+        });
+      }
+
+      // View Attachment Modal
       if (btn.id === 'btn-close-preview') {
         state.previewModal = null;
         return render();
       }
       if (btn.id === 'btn-copy-rules') {
-        const ta = document.createElement('textarea');
-        ta.value = FIRESTORE_RULES_SNIPPET;
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-        btn.textContent = 'Copied!';
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = FIRESTORE_RULES_SNIPPET;
+          document.body.appendChild(ta);
+          ta.select();
+          document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch (_) { }
         return;
       }
-      if (btn.id === 'btn-signin-desk' && auth) {
-        try {
-          const provider = new firebase.auth.GoogleAuthProvider();
-          await auth.signInWithPopup(provider);
-          syncNow();
-        } catch (err) {
-          state.error = err.message;
-          render();
+      if (btn.id === 'btn-signin-desk' || btn.id === 'btn-signin-desk-err') {
+        if (auth && window.location.protocol !== 'file:') {
+          try {
+            const provider = new firebase.auth.GoogleAuthProvider();
+            await auth.signInWithPopup(provider);
+          } catch (err) {
+            state.error = `Sign-in failed: ${err.message}`;
+            render();
+          }
         }
         return;
       }
-      if (btn.id === 'desk-send-msg') {
-        const app = getSelectedApp();
-        if (app) return sendAccreditorMessage(app.id);
+      if (btn.id === 'btn-signout-desk') {
+        if (auth) {
+          try { await auth.signOut(); } catch (_) { }
+        }
+        return;
       }
 
       if (d.nav) {
@@ -1231,48 +2534,89 @@ service cloud.firestore {
         state.selectedId = d.selectapp;
         return render();
       }
-      if (d.togglecert) {
-        return toggleCertIssuance(d.togglecert);
+
+      // AI Proofreading Triggers (Advisory Only)
+      if (d.aiproofread !== undefined) {
+        const app = getSelectedApp();
+        if (!app) return;
+        return runAiProofreadOnDoc(app.id, Number(d.aiproofread));
       }
+      if (d.aiproofreadall !== undefined) {
+        return runAiProofreadAllForApp(d.aiproofreadall);
+      }
+
+      // Manual Accreditor Approval
       if (d.approvedoc !== undefined) {
         const app = getSelectedApp();
-        if (app) return updateDocDecision(app.id, Number(d.approvedoc), 'ok', 'Verified and approved by HalaLink Accreditor.');
+        if (!app) return;
+        return updateDocDecision(app.id, Number(d.approvedoc), 'ok', 'Verified and approved by accreditor.');
       }
-      if (d.fixdoc !== undefined) {
-        const app = getSelectedApp();
-        if (app) return updateDocDecision(app.id, Number(d.fixdoc), 'fix', 'Accreditor requested a clearer or updated document upload.');
-      }
+
       if (d.previewdoc !== undefined) {
         const app = getSelectedApp();
         const docItem = app && app.docs && app.docs[Number(d.previewdoc)];
         if (!docItem) return;
-        btn.disabled = true;
-        btn.textContent = 'Loading...';
-        const fileObj = await fetchAttachedFileData(docItem);
-        btn.disabled = false;
-        btn.textContent = 'View Attachment';
-        if (fileObj) {
-          state.previewModal = fileObj;
-          render();
-        } else {
-          state.error = 'Attachment file chunks could not be retrieved.';
-          render();
+        state.previewModal = {
+          docName: docItem.name,
+          fileName: docItem.fileName || 'Document',
+          fileType: docItem.fileType || '',
+          dataUrl: '',
+          extractedText: '',
+          loading: true
+        };
+        render();
+        try {
+          const fetched = await fetchAttachedFileData(docItem);
+          if (fetched && state.previewModal) {
+            state.previewModal.dataUrl = fetched.dataUrl;
+            state.previewModal.fileName = fetched.fileName;
+            state.previewModal.fileType = fetched.fileType;
+            const lowerName = (fetched.fileName || '').toLowerCase();
+            if (lowerName.endsWith('.docx') || (fetched.fileType || '').includes('wordprocessingml')) {
+              state.previewModal.extractedText = await extractDocxTextFromDataUrl(fetched.dataUrl);
+            } else if (lowerName.endsWith('.txt') || (fetched.fileType || '').startsWith('text/')) {
+              state.previewModal.extractedText = extractPlainTextFromDataUrl(fetched.dataUrl);
+            }
+          }
+        } catch (err) {
+          state.error = `Could not load file: ${err.message}`;
         }
+        if (state.previewModal) state.previewModal.loading = false;
+        return render();
+      }
+
+      if (btn.id === 'btn-send-desk') {
+        const app = getSelectedApp();
+        if (app) return sendAccreditorMessage(app.id);
+      }
+
+      if (d.togglecert) {
+        return toggleCertIssuance(d.togglecert);
       }
     });
 
     function initDesktop() {
-      if (typeof firebase !== 'undefined') {
-        const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
-        auth = firebase.auth(app);
-        auth.onAuthStateChanged((user) => {
-          currentUser = user || null;
-          syncNow();
-        });
+      render();
+      try {
+        if (typeof firebase !== 'undefined') {
+          const app = firebase.apps.length ? firebase.app() : firebase.initializeApp(firebaseConfig);
+          auth = firebase.auth(app);
+          auth.onAuthStateChanged((user) => {
+            currentUser = user || null;
+            syncNow(true);
+          });
+          auth.signInAnonymously().catch(() => {
+            syncNow(true);
+          });
+        } else {
+          syncNow(true);
+        }
+      } catch (_) {
+        syncNow(true);
       }
-      syncNow();
+
       if (pollHandle) clearInterval(pollHandle);
-      pollHandle = setInterval(syncNow, 6000);
+      pollHandle = setInterval(() => syncNow(false), 6000);
     }
 
     initDesktop();
