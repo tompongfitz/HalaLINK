@@ -17,6 +17,7 @@
         rel="stylesheet">
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-messaging-compat.js"></script>
     <script src="https://accounts.google.com/gsi/client" async defer></script>
     <style>
         :root {
@@ -268,6 +269,7 @@
         }
 
         .icon-btn {
+            position: relative;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -291,6 +293,79 @@
         .icon-btn-on {
             background: var(--brand-soft);
             color: var(--brand-soft-text)
+        }
+
+        .notif-dot {
+            position: absolute;
+            top: 9px;
+            right: 9px;
+            width: 8px;
+            height: 8px;
+            border-radius: 999px;
+            background: var(--brand);
+            border: 1.5px solid var(--bg-app)
+        }
+
+        .push-toast {
+            position: fixed;
+            top: calc(max(24px, env(safe-area-inset-top)) + 8px);
+            left: 12px;
+            right: 12px;
+            margin: 0 auto;
+            z-index: 30;
+            width: auto;
+            max-width: 406px;
+            background: var(--bg-surface);
+            border: 1.5px solid var(--brand);
+            border-radius: 14px;
+            padding: 12px;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.24);
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            animation: toastSlideDown .24s cubic-bezier(.22, 1, .36, 1) both
+        }
+
+        .push-toast-ico {
+            width: 34px;
+            height: 34px;
+            border-radius: 999px;
+            background: var(--brand-soft);
+            color: var(--brand-soft-text);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex: none
+        }
+
+        .push-toast-body {
+            flex: 1;
+            min-width: 0
+        }
+
+        .push-toast-title {
+            font-size: 13px;
+            font-weight: 600;
+            line-height: 1.3;
+            color: var(--text);
+            margin-bottom: 2px
+        }
+
+        .push-toast-msg {
+            font-size: 12px;
+            line-height: 1.35;
+            color: var(--text-muted);
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden
+        }
+
+        .push-toast-actions {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            flex: none
         }
 
         .view {
@@ -816,7 +891,7 @@
             margin-bottom: 12px
         }
 
-        /* Documents Page Accordion, File Cards & AI Proofreading Report */
+        /* Documents Page Accordion & File Cards */
         .doc-stats {
             display: grid;
             grid-template-columns: repeat(3, 1fr);
@@ -987,29 +1062,6 @@
             background: var(--bg-hover);
             border-color: var(--border);
             color: var(--text-muted)
-        }
-
-        .ai-pulse {
-            display: inline-block;
-            width: 8px;
-            height: 8px;
-            border-radius: 999px;
-            background: var(--brand);
-            animation: pulseDot 1s ease-in-out infinite
-        }
-
-        @keyframes pulseDot {
-
-            0%,
-            100% {
-                opacity: 1;
-                transform: scale(1)
-            }
-
-            50% {
-                opacity: 0.35;
-                transform: scale(0.75)
-            }
         }
 
         .doc-preview-img {
@@ -1290,6 +1342,18 @@
             100% {
                 opacity: 1;
                 transform: scale(1) translateY(0)
+            }
+        }
+
+        @keyframes toastSlideDown {
+            0% {
+                opacity: 0;
+                transform: translateY(-12px) scale(0.97)
+            }
+
+            100% {
+                opacity: 1;
+                transform: translateY(0) scale(1)
             }
         }
 
@@ -1634,6 +1698,7 @@
                     <path d="M6 17v-6a6 6 0 0112 0v6l2 2H4z" />
                     <path d="M10 21h4" />
                 </svg>
+                <span id="notif-dot" class="notif-dot" hidden></span>
             </button>
             <button id="settings-btn" class="icon-btn" aria-label="Settings" title="Settings" data-go="settings">
                 <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
@@ -1650,6 +1715,7 @@
         <nav id="tabs" class="tabbar" aria-label="Main"></nav>
     </div>
 
+    <div id="toast-root"></div>
     <div id="modal-root"></div>
 
     <!-- Dedicated hidden inputs: one forces mobile rear camera (Android & iOS), one opens standard file chooser, one picks profile avatar -->
@@ -1673,6 +1739,9 @@
             measurementId: "G-ZZ2D9828T7"
         };
 
+        // Optional: Paste your Web Push VAPID key from Firebase Console -> Cloud Messaging -> Web Push certificates
+        const WEB_PUSH_VAPID_KEY = "";
+
         const appId = typeof __app_id !== 'undefined' ? __app_id : 'halalink-cloud-app';
         const firebaseConfig = typeof __firebase_config !== 'undefined'
             ? JSON.parse(__firebase_config)
@@ -1686,7 +1755,9 @@
         let auth = null;
         let currentUser = null;
         let pollTimer = null;
+        let toastTimer = null;
         let camStream = null;
+        let nativePushListenersAttached = false;
         let lastRenderKey = '';
         let lastRemoteSig = '';
         let lastLocalWriteAt = 0;
@@ -1702,7 +1773,7 @@
             docs: 'Documents',
             messages: 'Messages',
             cert: 'Certificate',
-            audit: 'Audit Visit',
+            audit: 'Audit, Lab & Fatwa',
             settings: 'Settings'
         };
 
@@ -1755,7 +1826,7 @@
             screen: 'home',
             prevScreen: 'home',
             step: 1,
-            form: { name: '', reg: '', email: '', phone: '' },
+            form: { name: '', reg: '', email: '', phone: '', loiConfirmed: true },
             scope: {},
             products: [],
             newProduct: '',
@@ -1764,6 +1835,18 @@
             docUploadingIdx: null,
             auditItems: createDefaultAuditItems(),
             auditDone: false,
+            techReviewStatus: 'pending',
+            techReviewNote: '',
+            auditFinding: 'pending',
+            auditFindingNote: '',
+            labStatus: 'pending',
+            labSampleRef: '',
+            labNote: '',
+            fatwaDecision: 'pending',
+            fatwaNote: '',
+            monitoringActive: false,
+            monitoringStatus: 'compliant',
+            monitoringLogs: [],
             messages: [
                 { from: 'HalaLink Accreditor', me: false, time: 'Welcome', text: 'Welcome to HalaLink! Submit your application and documents, and message us anytime if you need help.' }
             ],
@@ -1784,6 +1867,16 @@
             camModal: null,
             deleteModal: null,
             themeMode: 'system', // 'system' | 'light' | 'dark'
+            fcmToken: '',
+            pushPermission: 'default', // 'default' | 'granted' | 'denied' | 'unsupported'
+            pushPrefs: {
+                enabled: true,
+                sound: true,
+                vibrate: true
+            },
+            unreadPushCount: 0,
+            lastPushNotice: '',
+            pushToast: null,
             profile: {
                 displayName: '',
                 role: '',
@@ -1907,6 +2000,321 @@
             return ['b-bad', 'Missing'];
         }
 
+        // =========================================================================
+        // PUSH NOTIFICATIONS (Capacitor Native + Web Push + Foreground Alerts)
+        // =========================================================================
+        function loadPushPrefs() {
+            try {
+                const saved = JSON.parse(localStorage.getItem('halalink_push_prefs') || 'null');
+                if (saved && typeof saved === 'object') {
+                    state.pushPrefs = { ...state.pushPrefs, ...saved };
+                }
+                const savedToken = localStorage.getItem('halalink_fcm_token') || '';
+                if (savedToken) state.fcmToken = savedToken;
+            } catch (_) { }
+        }
+        loadPushPrefs();
+
+        function savePushState() {
+            try {
+                localStorage.setItem('halalink_push_prefs', JSON.stringify(state.pushPrefs));
+                if (state.fcmToken) localStorage.setItem('halalink_fcm_token', state.fcmToken);
+            } catch (_) { }
+            if (state.screen === 'settings') render();
+        }
+
+        function getOsPushPermissionStatus() {
+            if (state.pushPermission && state.pushPermission !== 'default') return state.pushPermission;
+            if ('Notification' in window) return Notification.permission;
+            return isCapacitorNative() ? 'default' : 'unsupported';
+        }
+
+        function getNativeMessagingPlugin() {
+            return (
+                (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.FirebaseMessaging) ||
+                (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.PushNotifications) ||
+                null
+            );
+        }
+
+        async function saveFcmTokenToCloud(token) {
+            if (!token || !currentUser) return;
+            state.fcmToken = token;
+            state.pushPermission = 'granted';
+            savePushState();
+
+            try {
+                await fsSetDoc(userSettingsDocPath(currentUser.uid), {
+                    fcmToken: token,
+                    pushEnabled: Boolean(state.pushPrefs.enabled),
+                    updatedAt: new Date().toISOString()
+                }, ['fcmToken', 'pushEnabled', 'updatedAt']);
+
+                const existing = await fsGetDoc(`${APPS_PATH}/${currentUser.uid}`);
+                if (existing) {
+                    const currentTokens = Array.isArray(existing.fcmTokens) ? existing.fcmTokens : [];
+                    const nextTokens = state.pushPrefs.enabled
+                        ? Array.from(new Set([...currentTokens, token]))
+                        : currentTokens.filter((t) => t !== token);
+                    await fsSetDoc(`${APPS_PATH}/${currentUser.uid}`, { fcmTokens: nextTokens }, ['fcmTokens']);
+                }
+            } catch (_) { }
+        }
+
+        function initNativePushListeners() {
+            if (nativePushListenersAttached) return;
+            const nativePlugin = getNativeMessagingPlugin();
+            if (!nativePlugin || typeof nativePlugin.addListener !== 'function') return;
+            nativePushListenersAttached = true;
+
+            nativePlugin.addListener('registration', (t) => {
+                if (t && t.value) saveFcmTokenToCloud(t.value);
+            });
+
+            nativePlugin.addListener('tokenReceived', (t) => {
+                if (t && t.token) saveFcmTokenToCloud(t.token);
+            });
+
+            const onNotificationTap = (event) => {
+                const data = (event && event.notification && event.notification.data) || (event && event.data) || {};
+                const target = data.screen;
+                if (target && TITLES[target]) {
+                    state.screen = target;
+                    render();
+                }
+            };
+            nativePlugin.addListener('notificationActionPerformed', onNotificationTap);
+            nativePlugin.addListener('pushNotificationActionPerformed', onNotificationTap);
+        }
+
+        async function requestPushPermission() {
+            const nativePlugin = getNativeMessagingPlugin();
+
+            // A. Capacitor Native Android / iOS APK
+            if (nativePlugin) {
+                try {
+                    initNativePushListeners();
+                    const permRes = await nativePlugin.requestPermissions();
+                    const granted = permRes && (permRes.receive === 'granted' || permRes.display === 'granted');
+                    state.pushPermission = granted ? 'granted' : 'denied';
+                    if (!granted) {
+                        openModal(
+                            'Notifications Blocked',
+                            'Notification permission was denied. Please enable notifications for HalaLink in your phone Settings.'
+                        );
+                        render();
+                        return;
+                    }
+
+                    if (typeof nativePlugin.createChannel === 'function') {
+                        await nativePlugin.createChannel({
+                            id: 'halalink_alerts',
+                            name: 'HalaLink Accreditation Alerts',
+                            description: 'Incoming messages and document status updates',
+                            importance: 5,
+                            visibility: 1,
+                            sound: 'default',
+                            vibration: true
+                        }).catch(() => { });
+                    }
+
+                    if (typeof nativePlugin.getToken === 'function') {
+                        const res = await nativePlugin.getToken();
+                        if (res && res.token) await saveFcmTokenToCloud(res.token);
+                    } else if (typeof nativePlugin.register === 'function') {
+                        await nativePlugin.register();
+                    }
+                    render();
+                } catch (err) {
+                    openModal('Push Setup Error', err.message || 'Could not register device for notifications.');
+                }
+                return;
+            }
+
+            // B. Hosted HTTPS Web App / PWA
+            if ('Notification' in window && 'serviceWorker' in navigator && window.location.protocol === 'https:') {
+                try {
+                    const perm = await Notification.requestPermission();
+                    state.pushPermission = perm;
+                    if (perm === 'granted' && firebase.messaging) {
+                        const reg = await navigator.serviceWorker.register('./firebase-messaging-sw.js');
+                        const messaging = firebase.messaging();
+                        const tokenOptions = { serviceWorkerRegistration: reg };
+                        if (WEB_PUSH_VAPID_KEY) tokenOptions.vapidKey = WEB_PUSH_VAPID_KEY;
+                        const token = await messaging.getToken(tokenOptions);
+                        if (token) await saveFcmTokenToCloud(token);
+                    }
+                    render();
+                } catch (err) {
+                    openModal('Web Push Setup', err.message || 'Could not enable web push notifications.');
+                }
+                return;
+            }
+
+            openModal(
+                'Native Mobile App Required',
+                'Background locked-screen push notifications require installing the HalaLink Android/iOS APK or opening the hosted HTTPS portal. In-app sound and banner alerts remain active while using this window.'
+            );
+        }
+
+        function showPushToast(title, body, targetScreen) {
+            state.pushToast = { title, body, screen: targetScreen || 'home' };
+            renderToast();
+            if (toastTimer) clearTimeout(toastTimer);
+            toastTimer = setTimeout(() => {
+                state.pushToast = null;
+                renderToast();
+            }, 6500);
+        }
+
+        function renderToast() {
+            const root = document.getElementById('toast-root');
+            if (!root) return;
+            if (!state.pushToast) {
+                root.innerHTML = '';
+                return;
+            }
+            const t = state.pushToast;
+            root.innerHTML = `
+                <div class="push-toast" role="status" aria-live="polite">
+                    <div class="push-toast-ico" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <path d="M6 17v-6a6 6 0 0112 0v6l2 2H4z"/><path d="M10 21h4"/>
+                        </svg>
+                    </div>
+                    <div class="push-toast-body">
+                        <div class="push-toast-title">${esc(t.title)}</div>
+                        <div class="push-toast-msg">${esc(t.body)}</div>
+                    </div>
+                    <div class="push-toast-actions">
+                        <button type="button" class="btn btn-primary btn-inline" style="min-height:30px;padding:0 10px;font-size:12px" data-toastview="${esc(t.screen)}">View</button>
+                        <button type="button" class="doc-remove-btn" style="color:var(--text-muted);font-size:11px" data-toastclose="1">Dismiss</button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function triggerForegroundAlert(title, body, targetScreen) {
+            state.unreadPushCount = (state.unreadPushCount || 0) + 1;
+            state.lastPushNotice = `${title}: ${body}`;
+            const dotEl = document.getElementById('notif-dot');
+            if (dotEl) dotEl.hidden = false;
+
+            if (!state.pushPrefs.enabled) return;
+
+            if (state.pushPrefs.vibrate && navigator.vibrate) {
+                navigator.vibrate([180, 90, 180]);
+            }
+
+            if (state.pushPrefs.sound) {
+                try {
+                    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+                    const osc = ctx.createOscillator();
+                    const gain = ctx.createGain();
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(660, ctx.currentTime);
+                    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.14);
+                    gain.gain.setValueAtTime(0.08, ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+                    osc.connect(gain);
+                    gain.connect(ctx.destination);
+                    osc.start();
+                    osc.stop(ctx.currentTime + 0.26);
+                } catch (_) { }
+            }
+
+            // Also post a system notification to the Android/Browser top notification shade
+            try {
+                const localNotif = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.LocalNotifications;
+                if (localNotif && typeof localNotif.schedule === 'function') {
+                    localNotif.schedule({
+                        notifications: [{
+                            id: Math.floor(Date.now() % 2147483647),
+                            title,
+                            body,
+                            smallIcon: 'ic_stat_halalink',
+                            iconColor: '#1E6B52',
+                            channelId: 'halalink_alerts',
+                            extra: { screen: targetScreen || 'home' }
+                        }]
+                    }).catch(() => { });
+                } else if ('Notification' in window && Notification.permission === 'granted') {
+                    new Notification(title, { body, icon: 'logo.png' });
+                }
+            } catch (_) { }
+
+            showPushToast(title, body, targetScreen);
+        }
+
+        function evaluateAppChangesForPush(incomingApp) {
+            if (!incomingApp || !state.submitted || !lastRemoteSig) return;
+
+            // 1. Check for new incoming message from Accreditor
+            const oldMsgs = Array.isArray(state.messages) ? state.messages : [];
+            const newMsgs = Array.isArray(incomingApp.messages) ? incomingApp.messages : [];
+            if (newMsgs.length > oldMsgs.length) {
+                const latest = newMsgs[newMsgs.length - 1];
+                if (latest && latest.me === false) {
+                    triggerForegroundAlert(
+                        'New Message from Accreditor',
+                        latest.text || 'You have received a new message.',
+                        'messages'
+                    );
+                    return;
+                }
+            }
+
+            // 2. Check for document verification updates
+            const newDocs = Array.isArray(incomingApp.docs) ? incomingApp.docs : [];
+            for (let i = 0; i < newDocs.length; i++) {
+                const oldDoc = state.docs[i];
+                const newDoc = newDocs[i];
+                if (oldDoc && newDoc && oldDoc.state !== newDoc.state) {
+                    if (newDoc.state === 'fix') {
+                        triggerForegroundAlert(
+                            `Document Needs a Fix: ${newDoc.name}`,
+                            newDoc.note || 'Please review and re-upload this document.',
+                            'docs'
+                        );
+                        return;
+                    }
+                    if (newDoc.state === 'ok') {
+                        triggerForegroundAlert(
+                            `Document Verified: ${newDoc.name}`,
+                            'Your compliance record was approved by the accreditor.',
+                            'docs'
+                        );
+                        return;
+                    }
+                }
+            }
+
+            // 3. Check for Audit, Lab, Fatwa, or Certificate updates
+            if (incomingApp.fatwaDecision && incomingApp.fatwaDecision !== state.fatwaDecision) {
+                triggerForegroundAlert(
+                    'Ulama Fatwa Decision Updated',
+                    incomingApp.fatwaNote || `Decision: ${incomingApp.fatwaDecision}`,
+                    incomingApp.fatwaDecision === 'compliance' ? 'cert' : 'audit'
+                );
+                return;
+            }
+            if (incomingApp.auditFinding && incomingApp.auditFinding !== state.auditFinding) {
+                triggerForegroundAlert(
+                    'Audit Inspection Findings Posted',
+                    incomingApp.auditFindingNote || 'Your audit inspection findings have been updated.',
+                    'audit'
+                );
+                return;
+            }
+            if (incomingApp.labStatus && incomingApp.labStatus !== state.labStatus) {
+                triggerForegroundAlert(
+                    'Laboratory Analysis Results Posted',
+                    incomingApp.labNote || 'Your laboratory sampling results have been recorded.',
+                    'audit'
+                );
+            }
+        }
+
         function saveLocalAppSnapshot() {
             if (!currentUser) return;
             try {
@@ -1918,6 +2326,18 @@
                     submittedAt: state.submittedAt,
                     submitted: state.submitted,
                     auditDone: state.auditDone,
+                    techReviewStatus: state.techReviewStatus,
+                    techReviewNote: state.techReviewNote,
+                    auditFinding: state.auditFinding,
+                    auditFindingNote: state.auditFindingNote,
+                    labStatus: state.labStatus,
+                    labSampleRef: state.labSampleRef,
+                    labNote: state.labNote,
+                    fatwaDecision: state.fatwaDecision,
+                    fatwaNote: state.fatwaNote,
+                    monitoringActive: state.monitoringActive,
+                    monitoringStatus: state.monitoringStatus,
+                    monitoringLogs: state.monitoringLogs,
                     certPaid: state.certPaid,
                     certRenewed: state.certRenewed,
                     docs: state.docs.map((d) => ({
@@ -1939,7 +2359,7 @@
             state.screen = 'home';
             state.prevScreen = 'home';
             state.step = 1;
-            state.form = { name: '', reg: '', email: '', phone: '' };
+            state.form = { name: '', reg: '', email: '', phone: '', loiConfirmed: true };
             state.scope = {};
             state.products = [];
             state.newProduct = '';
@@ -1948,6 +2368,18 @@
             state.docUploadingIdx = null;
             state.auditItems = createDefaultAuditItems();
             state.auditDone = false;
+            state.techReviewStatus = 'pending';
+            state.techReviewNote = '';
+            state.auditFinding = 'pending';
+            state.auditFindingNote = '';
+            state.labStatus = 'pending';
+            state.labSampleRef = '';
+            state.labNote = '';
+            state.fatwaDecision = 'pending';
+            state.fatwaNote = '';
+            state.monitoringActive = false;
+            state.monitoringStatus = 'compliant';
+            state.monitoringLogs = [];
             state.messages = [
                 { from: 'HalaLink Accreditor', me: false, time: 'Welcome', text: 'Welcome to HalaLink! Submit your application and documents, and message us anytime if you need help.' }
             ];
@@ -1959,6 +2391,9 @@
             state.submittedAt = '';
             state.certPaid = false;
             state.certRenewed = false;
+            state.unreadPushCount = 0;
+            state.lastPushNotice = '';
+            state.pushToast = null;
             state.modal = null;
             state.camModal = null;
             state.deleteModal = null;
@@ -1974,7 +2409,8 @@
                 (state.form.name || '').trim() &&
                 (state.form.reg || '').trim() &&
                 (state.form.email || '').trim() &&
-                (state.form.phone || '').trim()
+                (state.form.phone || '').trim() &&
+                state.form.loiConfirmed !== false
             );
         }
 
@@ -1990,7 +2426,7 @@
                 const valid = isStep1Valid();
                 btn.disabled = !valid;
                 if (hint) {
-                    hint.textContent = valid ? '' : 'Please fill in all required (*) business details to continue.';
+                    hint.textContent = valid ? '' : 'Please fill in all required (*) business details and confirm the Letter of Intent.';
                 }
             }
         }
@@ -2131,13 +2567,14 @@
             }
         }
 
-        async function fsSetDoc(docPath, obj, maskFields = null) {
-            let endpoint = `${FS_BASE}/${docPath}`;
-            if (Array.isArray(maskFields) && maskFields.length > 0) {
-                const params = maskFields.map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`).join('&');
-                endpoint += `?${params}`;
+        async function fsSetDoc(docPath, obj, updateMaskFields = null) {
+            lastLocalWriteAt = Date.now();
+            let url = `${FS_BASE}/${docPath}`;
+            if (Array.isArray(updateMaskFields) && updateMaskFields.length > 0) {
+                const maskQuery = updateMaskFields.map((f) => `updateMask.fieldPaths=${encodeURIComponent(f)}`).join('&');
+                url += `?${maskQuery}`;
             }
-            return fsRequest(endpoint, {
+            return fsRequest(url, {
                 method: 'PATCH',
                 body: JSON.stringify({ fields: toFirestoreFields(obj) })
             });
@@ -2241,6 +2678,25 @@
         function renderHome() {
             const readyDocs = state.docs.filter((d) => d.state === 'ok').length;
             const docsDone = allDocsReady();
+            const techComplete = state.techReviewStatus === 'complete' || (docsDone && state.techReviewStatus !== 'incomplete');
+            const auditPassed = state.auditFinding === 'without_ncr';
+            const labCompleted = state.labStatus === 'negative_najis' || state.labStatus === 'positive_najis';
+            const fatwaApproved = state.fatwaDecision === 'compliance';
+            const monitoringOn = state.certPaid && (state.monitoringActive || state.monitoringLogs.length > 0);
+
+            const hasLoopbackReturn =
+                state.techReviewStatus === 'incomplete' ||
+                state.auditFinding === 'with_ncr' ||
+                state.fatwaDecision === 'non_compliance';
+
+            const loopbackTitle = state.fatwaDecision === 'non_compliance'
+                ? 'Fatwa Decision: Non-Compliance (Returned)'
+                : state.auditFinding === 'with_ncr'
+                    ? 'Audit Findings: With NCR (Pending Completion)'
+                    : 'Technical Review: Incomplete Documentation';
+
+            const loopbackMsg = state.fatwaNote || state.auditFindingNote || state.techReviewNote || 'Please update your application or documents and resubmit.';
+
             const displayName = getUserDisplayName();
             const subLabel = state.form.name && state.form.name !== displayName
                 ? state.form.name
@@ -2258,12 +2714,66 @@
     </section>
   ` : '';
 
+            const returnBannerHtml = hasLoopbackReturn ? `
+    <section class="card" style="border-color:var(--bad-border);background:var(--bad-bg);padding:13px 14px">
+      <div style="font-weight:700;font-size:13.5px;color:var(--bad-text);margin-bottom:4px">${esc(loopbackTitle)}</div>
+      <div style="font-size:12.5px;color:var(--bad-text);margin-bottom:10px">${esc(loopbackMsg)}</div>
+      <button type="button" class="btn btn-danger" style="min-height:40px;font-size:13px" data-go="${state.techReviewStatus === 'incomplete' ? 'docs' : 'apply'}">
+        Resolve &amp; Resubmit Application
+      </button>
+    </section>
+  ` : '';
+
             const pipeline = [
-                { label: 'Submit application', done: state.submitted, now: !state.submitted, go: 'apply' },
-                { label: `Upload required docs (${readyDocs}/${state.docs.length})`, done: docsDone, now: state.submitted && !docsDone, go: 'docs' },
-                { label: 'Complete audit visit checklist', done: state.auditDone, now: state.submitted && docsDone && !state.auditDone, go: 'audit' },
-                { label: 'Committee review & decision', done: state.certPaid || (state.submitted && docsDone && state.auditDone), now: false, go: 'messages' },
-                { label: 'Halal certificate issued', done: state.certPaid, now: state.submitted && docsDone && state.auditDone && !state.certPaid, go: 'cert' }
+                {
+                    label: '1. Application (Letter of Intent)',
+                    sub: hasLoopbackReturn ? 'Pending Completion (Action Needed)' : state.submitted ? 'LOI Submitted' : 'Submit Letter of Intent',
+                    done: state.submitted && !hasLoopbackReturn,
+                    now: !state.submitted || hasLoopbackReturn,
+                    go: 'apply'
+                },
+                {
+                    label: `2. Technical Review (${readyDocs}/${state.docs.length} Docs)`,
+                    sub: techComplete ? 'Complete Documentation' : state.techReviewStatus === 'incomplete' ? 'Incomplete Documentation' : 'Record & Documentation Check',
+                    done: techComplete,
+                    now: state.submitted && !techComplete && !hasLoopbackReturn,
+                    go: 'docs'
+                },
+                {
+                    label: '3. Audit Inspection (Verification)',
+                    sub: auditPassed ? 'Findings: Without NCR' : state.auditFinding === 'with_ncr' ? 'Findings: With NCR' : state.auditDone ? 'Checklist Ready — Awaiting Inspector' : 'On-Site Verification',
+                    done: auditPassed,
+                    now: techComplete && !auditPassed,
+                    go: 'audit'
+                },
+                {
+                    label: '4. Laboratory Analysis (Sampling)',
+                    sub: state.labStatus === 'negative_najis' ? 'Findings: Negative for Najis' : state.labStatus === 'positive_najis' ? 'Findings: Positive for Najis' : 'Product Sampling & Najis Screening',
+                    done: labCompleted,
+                    now: auditPassed && !labCompleted,
+                    go: 'audit'
+                },
+                {
+                    label: '5. Fatwa Recommendations (Ulama)',
+                    sub: fatwaApproved ? 'Ulama Decision: Compliance' : state.fatwaDecision === 'non_compliance' ? 'Ulama Decision: Non-Compliance' : 'Ulama Council Deliberation',
+                    done: fatwaApproved,
+                    now: labCompleted && !fatwaApproved,
+                    go: 'audit'
+                },
+                {
+                    label: '6. Award of Halal Cert & Logo',
+                    sub: state.certPaid ? 'Halal Certificate & Logo Awarded' : fatwaApproved ? 'Ready for Issuance' : 'Award upon Compliance',
+                    done: state.certPaid,
+                    now: fatwaApproved && !state.certPaid,
+                    go: 'cert'
+                },
+                {
+                    label: '7. Monitoring (Follow Up)',
+                    sub: monitoringOn ? 'Active Surveillance & Follow-Up' : 'Post-Certification Follow-Up',
+                    done: monitoringOn,
+                    now: false,
+                    go: 'cert'
+                }
             ];
 
             const completedSteps = pipeline.filter((p) => p.done).length;
@@ -2271,6 +2781,7 @@
 
             return `
     ${syncAlertHtml}
+    ${returnBannerHtml}
     <section class="card">
       <div class="between" style="margin-bottom:12px">
         <div style="display:flex;align-items:center;gap:12px;min-width:0;flex:1">
@@ -2281,21 +2792,21 @@
             <p class="muted" style="font-size:12px;margin-top:2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${state.appRef ? `Ref: <span class="mono">${esc(state.appRef)}</span>` : esc(subLabel)}</p>
           </div>
         </div>
-        <span class="badge ${state.certPaid ? 'b-ok' : state.submitted ? 'b-warn' : 'b-neutral'}">
-          ${state.certPaid ? 'Certified' : state.submitted ? 'In Review' : 'Draft'}
+        <span class="badge ${state.certPaid ? 'b-ok' : hasLoopbackReturn ? 'b-bad' : state.submitted ? 'b-warn' : 'b-neutral'}">
+          ${monitoringOn ? '7. Monitoring' : state.certPaid ? '6. Certified' : hasLoopbackReturn ? 'Action Needed' : state.submitted ? 'In Process' : 'Draft'}
         </span>
       </div>
       <div class="progress" style="margin-bottom:10px"><i style="width:${pct}%"></i></div>
       <div class="row-btns">
-        <button class="btn btn-primary" data-go="${!state.submitted ? 'apply' : !docsDone ? 'docs' : !state.auditDone ? 'audit' : 'cert'}">
-          ${!state.submitted ? 'Start Application' : !docsDone ? 'Upload Documents' : !state.auditDone ? 'Audit Checklist' : 'View Certificate'}
+        <button class="btn btn-primary" data-go="${!state.submitted || hasLoopbackReturn ? 'apply' : !techComplete ? 'docs' : !fatwaApproved ? 'audit' : 'cert'}">
+          ${!state.submitted ? '1. Start Application (LOI)' : hasLoopbackReturn ? 'Resolve & Resubmit' : !techComplete ? '2. Technical Review Docs' : !fatwaApproved ? '3–5. View Audit, Lab & Fatwa' : '6–7. View Certificate & Logo'}
         </button>
       </div>
     </section>
 
     <section class="card">
       <div class="between" style="margin-bottom:6px">
-        <h2 class="h2" style="margin:0">Accreditation Pipeline</h2>
+        <h2 class="h2" style="margin:0">Halal Certification Process</h2>
         <span class="mono muted" style="font-size:12px">${completedSteps}/${pipeline.length}</span>
       </div>
       <ul class="steps">
@@ -2303,7 +2814,8 @@
           <li>
             <span class="dot ${p.done ? 'dot-done' : p.now ? 'dot-now' : ''}">${p.done ? '✓' : idx + 1}</span>
             <div style="flex:1;min-width:0">
-              <div style="font-weight:${p.now || p.done ? '600' : '500'};font-size:14px">${esc(p.label)}</div>
+              <div style="font-weight:${p.now || p.done ? '600' : '500'};font-size:13.5px">${esc(p.label)}</div>
+              <div class="muted" style="font-size:11.5px">${esc(p.sub)}</div>
             </div>
             <button class="btn btn-inline" style="min-height:34px;padding:0 12px;font-size:12.5px" data-go="${p.go}">Open</button>
           </li>
@@ -2332,28 +2844,37 @@
     `;
             }
 
+            const hasLoopbackReturn =
+                state.techReviewStatus === 'incomplete' ||
+                state.auditFinding === 'with_ncr' ||
+                state.fatwaDecision === 'non_compliance';
+
             if (state.submitted && !state.editingApp) {
                 const readyCount = state.docs.filter((d) => d.state === 'ok').length;
                 return `
-      <section class="card card-banner">
+      <section class="card ${hasLoopbackReturn ? '' : 'card-banner'}" style="${hasLoopbackReturn ? 'border-color:var(--bad-border);background:var(--bad-bg)' : ''}">
         <div class="between" style="margin-bottom:6px">
-          <h2 class="h2 card-banner-text" style="margin:0">Application Submitted</h2>
-          <span class="badge b-ok mono">${esc(state.appRef || 'SUBMITTED')}</span>
+          <h2 class="h2 ${hasLoopbackReturn ? '' : 'card-banner-text'}" style="margin:0;${hasLoopbackReturn ? 'color:var(--bad-text)' : ''}">
+            ${hasLoopbackReturn ? 'Pending Completion — Action Required' : '1. Application & Letter of Intent Submitted'}
+          </h2>
+          <span class="badge ${hasLoopbackReturn ? 'b-bad' : 'b-ok'} mono">${esc(state.appRef || 'SUBMITTED')}</span>
         </div>
-        <p class="sub card-banner-text" style="margin-bottom:14px">
-          Your application for <strong>${esc(state.form.name || 'your business')}</strong> has been received by the HalaLink Accreditation Portal.
+        <p class="sub ${hasLoopbackReturn ? '' : 'card-banner-text'}" style="margin-bottom:14px;${hasLoopbackReturn ? 'color:var(--bad-text)' : ''}">
+          ${hasLoopbackReturn
+                        ? esc(state.fatwaNote || state.auditFindingNote || state.techReviewNote || 'Your application was returned for completion. Update your details/documents and resubmit.')
+                        : `Your Letter of Intent & application for <strong>${esc(state.form.name || 'your business')}</strong> is active in the Halal Certification Process.`}
         </p>
         <div class="stack">
-          <button type="button" class="btn btn-primary" data-go="docs">Manage Documents (${readyCount}/${state.docs.length} Verified)</button>
-          <button type="button" class="btn" data-go="audit">Open Audit Visit Checklist</button>
-          <button type="button" class="btn" data-editapp="1">Edit &amp; Update Application Details</button>
+          <button type="button" class="btn btn-primary" data-go="docs">2. Technical Review Documents (${readyCount}/${state.docs.length} Verified)</button>
+          <button type="button" class="btn" data-go="audit">3–5. View Audit, Lab &amp; Fatwa Status</button>
+          <button type="button" class="btn" data-editapp="1">${hasLoopbackReturn ? 'Edit & Resubmit Application' : 'Edit & Update Application Details'}</button>
         </div>
       </section>
     `;
             }
 
             const stepPct = Math.round((state.step / 3) * 100);
-            const stepNames = ['Business Profile', 'Scope & Products', 'Review & Submit'];
+            const stepNames = ['Letter of Intent & Profile', 'Scope & Products', 'Review & Submit'];
 
             let bodyHtml = '';
 
@@ -2362,8 +2883,8 @@
                 bodyHtml = `
       <section class="card stack">
         <div>
-          <h2 class="h2">1. Business details</h2>
-          <p class="sub" style="margin-bottom:0">All fields marked with <span class="req">*</span> are required before proceeding.</p>
+          <h2 class="h2">1. Application (Letter of Intent)</h2>
+          <p class="sub" style="margin-bottom:0">All fields marked with <span class="req">*</span> are required to formally submit your Letter of Intent.</p>
         </div>
         <label class="field">
           <span>Company / Business name<span class="req">*</span></span>
@@ -2381,8 +2902,12 @@
           <span>Contact phone number<span class="req">*</span></span>
           <input class="inp" type="tel" data-field="phone" placeholder="e.g. 09171234567" value="${esc(state.form.phone)}">
         </label>
+        <label class="check" style="padding-top:8px;border-top:1px solid var(--border-subtle)">
+          <input type="checkbox" id="loi-confirm-chk" ${state.form.loiConfirmed !== false ? 'checked' : ''}>
+          <span style="font-size:13px"><strong>Letter of Intent Attestation<span class="req">*</span>:</strong> We formally apply for Halal Certification and agree to Technical Review, On-Site Audit Inspection, Laboratory Sampling, and Ulama Fatwa decisions.</span>
+        </label>
       </section>
-      <p id="step1-hint" class="step-hint">${valid1 ? '' : 'Please fill in all required (*) business details to continue.'}</p>
+      <p id="step1-hint" class="step-hint">${valid1 ? '' : 'Please fill in all required (*) business details and confirm the Letter of Intent.'}</p>
       <div class="row-btns">
         ${state.submitted ? `<button type="button" class="btn" data-canceleditapp="1">Cancel Edit</button>` : ''}
         <button type="button" id="step1-next" class="btn btn-primary" data-step="2" ${valid1 ? '' : 'disabled'}>Next: Scope &amp; Products</button>
@@ -2438,9 +2963,10 @@
 
                 bodyHtml = `
       <section class="card">
-        <h2 class="h2">3. Review &amp; submit</h2>
-        <p class="sub">Confirm your details before sending to the HalaLink Desktop Accreditor.</p>
+        <h2 class="h2">3. Review &amp; submit Letter of Intent</h2>
+        <p class="sub">Confirm your details before sending to Stage 2: Technical Review.</p>
         <dl>
+          <div><dt>Letter of Intent</dt><dd><span class="badge b-ok">Confirmed</span></dd></div>
           <div><dt>Company</dt><dd>${esc(state.form.name)}</dd></div>
           <div><dt>Registration</dt><dd class="mono">${esc(state.form.reg)}</dd></div>
           <div><dt>Email</dt><dd>${esc(state.form.email)}</dd></div>
@@ -2451,8 +2977,8 @@
       </section>
 
       <section class="card">
-        <h2 class="h2">Documents</h2>
-        <p class="sub">${missingDocs === 0 ? 'All 5 required documents are verified and ready to upload.' : `${missingDocs} of ${state.docs.length} documents still need to be uploaded or fixed.`}</p>
+        <h2 class="h2">Stage 2: Technical Review Documents</h2>
+        <p class="sub">${missingDocs === 0 ? 'All 5 required records are uploaded and ready.' : `${missingDocs} of ${state.docs.length} records still need to be uploaded or fixed.`}</p>
         <button type="button" class="btn" data-go="docs">Open documents</button>
       </section>
 
@@ -2463,7 +2989,7 @@
       <div class="row-btns">
         <button type="button" class="btn" data-step="2">Back</button>
         <button type="button" class="btn btn-primary" data-submit="1" ${!canSubmitApplication() ? 'disabled' : ''}>
-          ${state.submitted ? 'Update application' : 'Submit application'}
+          ${state.submitted ? 'Resubmit to Pipeline' : 'Submit Application (LOI)'}
         </button>
       </div>
     `;
@@ -2511,8 +3037,8 @@
     <section class="card">
       <div class="between" style="margin-bottom:6px">
         <div>
-          <h2 class="h2" style="margin:0">Required Documents</h2>
-          <p class="muted" style="font-size:12.5px;margin-top:2px">${allReady ? 'All 5 accreditation documents are uploaded and ready.' : 'Upload clear photos or files for each accreditation requirement.'}</p>
+          <h2 class="h2" style="margin:0">2. Technical Review Documents</h2>
+          <p class="muted" style="font-size:12.5px;margin-top:2px">${allReady ? 'All 5 required records are uploaded & ready for Stage 3 Audit.' : 'Upload all 5 compliance records for Accreditor Technical Review.'}</p>
         </div>
         <span class="badge ${allReady ? 'b-ok' : needsFix > 0 ? 'b-warn' : 'b-neutral'} mono">${pct}%</span>
       </div>
@@ -2560,10 +3086,10 @@
               <div class="doc-body">
                 <div class="doc-banner ${bannerCls}">
                   ${isSyncing
-                            ? '<span class="ai-pulse" style="margin-right:6px"></span><strong>Uploading &amp; syncing document...</strong>'
+                            ? 'Uploading & syncing document to HalaLink Portal...'
                             : doc.note
                                 ? esc(doc.note)
-                                : 'No file attached yet. Take a clear photo or upload an image, PDF, or DOCX file.'}
+                                : 'No file attached yet. Take a clear photo or upload an image, PDF, or DOCX file for Technical Review.'}
                 </div>
 
                 ${doc.fileData && (doc.fileType || '').startsWith('image/') ? `
@@ -2589,7 +3115,7 @@
                 </div>
 
                 <div class="doc-foot">
-                  <span>JPG, PNG, PDF, DOCX, TXT &middot; Max 5 MB</span>
+                  <span>JPG, PNG, PDF, DOCX &middot; Max 5 MB</span>
                   ${hasAttachment && !isSyncing ? `<button type="button" class="doc-remove-btn" data-removedoc="${i}">Remove</button>` : ''}
                 </div>
               </div>
@@ -2602,16 +3128,16 @@
     ${allReady ? `
       <section class="card card-banner">
         <div class="between" style="margin-bottom:8px">
-          <strong class="card-banner-text">All documents verified</strong>
+          <strong class="card-banner-text">Complete Documentation</strong>
           <span class="badge b-ok">5 / 5</span>
         </div>
         <p class="sub card-banner-text" style="margin-bottom:12px">
           ${state.submitted
-                        ? 'Your documents are uploaded and saved. Proceed to your Audit Visit checklist to finish accreditation.'
-                        : 'Return to the Apply tab to review and submit your application.'}
+                        ? 'All required records are complete. Proceed to Stage 3: Audit Inspection readiness.'
+                        : 'Return to the Apply tab to review and submit your Letter of Intent & application.'}
         </p>
         <button type="button" class="btn btn-primary" data-go="${state.submitted ? 'audit' : 'apply'}">
-          ${state.submitted ? 'Continue to Audit Visit' : 'Go to Application'}
+          ${state.submitted ? 'Continue to Stage 3: Audit Inspection' : 'Go to Application'}
         </button>
       </section>
     ` : ''}
@@ -2622,13 +3148,30 @@
             const checkedCount = state.auditItems.filter((a) => a.done).length;
             const allChecked = checkedCount === state.auditItems.length;
 
+            const auditBadgeCls = state.auditFinding === 'without_ncr' ? 'b-ok' : state.auditFinding === 'with_ncr' ? 'b-bad' : state.auditDone ? 'b-warn' : 'b-neutral';
+            const auditBadgeLbl = state.auditFinding === 'without_ncr' ? 'Without NCR' : state.auditFinding === 'with_ncr' ? 'With NCR' : state.auditDone ? 'Ready for Inspector' : `${checkedCount}/${state.auditItems.length}`;
+
+            const labBadgeCls = state.labStatus === 'negative_najis' ? 'b-ok' : state.labStatus === 'positive_najis' ? 'b-bad' : 'b-neutral';
+            const labBadgeLbl = state.labStatus === 'negative_najis' ? 'Negative for Najis' : state.labStatus === 'positive_najis' ? 'Positive for Najis' : 'Pending Sampling';
+
+            const fatwaBadgeCls = state.fatwaDecision === 'compliance' ? 'b-ok' : state.fatwaDecision === 'non_compliance' ? 'b-bad' : 'b-neutral';
+            const fatwaBadgeLbl = state.fatwaDecision === 'compliance' ? 'Compliance' : state.fatwaDecision === 'non_compliance' ? 'Non-Compliance' : 'Pending Ulama';
+
             return `
+    <!-- STAGE 3: AUDIT INSPECTION (Verification) -->
     <section class="card">
       <div class="between" style="margin-bottom:4px">
-        <h2 class="h2" style="margin:0">On-site audit checklist</h2>
-        <span class="badge ${state.auditDone ? 'b-ok' : 'b-warn'}">${state.auditDone ? 'Completed' : checkedCount + '/' + state.auditItems.length}</span>
+        <h2 class="h2" style="margin:0">3. Audit Inspection (Verification)</h2>
+        <span class="badge ${auditBadgeCls}">${auditBadgeLbl}</span>
       </div>
-      <p class="sub">Confirm each readiness requirement before marking the audit visit complete.</p>
+      <p class="sub">Complete your facility readiness checklist for on-site verification. Audit findings determine whether the facility passes <strong>Without NCR</strong> or requires corrective action (<strong>With NCR</strong>).</p>
+
+      ${state.auditFindingNote ? `
+        <div class="doc-banner ${state.auditFinding === 'without_ncr' ? 'doc-banner-ok' : 'doc-banner-fix'}" style="margin-bottom:12px">
+          <strong>Auditor Findings:</strong> ${esc(state.auditFindingNote)}
+        </div>
+      ` : ''}
+
       <div>
         ${state.auditItems.map((item, i) => `
           <label class="check">
@@ -2637,10 +3180,45 @@
           </label>
         `).join('')}
       </div>
+      <div style="margin-top:12px">
+        <button class="btn btn-primary" data-auditcomplete="1" ${!allChecked || state.auditDone ? 'disabled' : ''}>
+          ${state.auditDone ? 'Audit Readiness Confirmed ✓' : 'Confirm Ready for Audit Inspection'}
+        </button>
+      </div>
     </section>
-    <button class="btn btn-primary" data-auditcomplete="1" ${!allChecked || state.auditDone ? 'disabled' : ''}>
-      ${state.auditDone ? 'Audit visit completed ✓' : 'Confirm audit visit completed'}
-    </button>
+
+    <!-- STAGE 4: LABORATORY ANALYSIS (Sampling) -->
+    <section class="card">
+      <div class="between" style="margin-bottom:4px">
+        <h2 class="h2" style="margin:0">4. Laboratory Analysis (Sampling)</h2>
+        <span class="badge ${labBadgeCls}">${labBadgeLbl}</span>
+      </div>
+      <p class="sub" style="margin-bottom:${state.labNote || state.labSampleRef ? '10px' : '0'}">
+        After passing Audit Inspection without NCR, product samples undergo laboratory testing for Najis / Haram substances.
+      </p>
+      ${state.labSampleRef || state.labNote ? `
+        <div class="doc-banner ${state.labStatus === 'negative_najis' ? 'doc-banner-ok' : 'doc-banner-fix'}">
+          ${state.labSampleRef ? `<div><strong>Sample Ref:</strong> <span class="mono">${esc(state.labSampleRef)}</span></div>` : ''}
+          ${state.labNote ? `<div>${esc(state.labNote)}</div>` : ''}
+        </div>
+      ` : ''}
+    </section>
+
+    <!-- STAGE 5: FATWA RECOMMENDATIONS (Ulama Decisions) -->
+    <section class="card">
+      <div class="between" style="margin-bottom:4px">
+        <h2 class="h2" style="margin:0">5. Fatwa Recommendations (Ulama)</h2>
+        <span class="badge ${fatwaBadgeCls}">${fatwaBadgeLbl}</span>
+      </div>
+      <p class="sub" style="margin-bottom:${state.fatwaNote ? '10px' : '0'}">
+        The Ulama Council reviews Technical, Audit, and Laboratory findings to issue a Fatwa of <strong>Compliance</strong> (proceeds to Stage 6 Award) or <strong>Non-Compliance</strong>.
+      </p>
+      ${state.fatwaNote ? `
+        <div class="doc-banner ${state.fatwaDecision === 'compliance' ? 'doc-banner-ok' : 'doc-banner-fix'}">
+          <strong>Ulama Council Decision:</strong> ${esc(state.fatwaNote)}
+        </div>
+      ` : ''}
+    </section>
   `;
         }
 
@@ -2664,38 +3242,70 @@
         }
 
         function renderCert() {
-            const eligible = state.submitted && allDocsReady() && state.auditDone;
+            const fatwaCompliance = state.fatwaDecision === 'compliance' || state.certPaid;
+            const eligible = state.submitted && fatwaCompliance;
             const certId = state.appRef ? state.appRef.replace('APP-', 'HL-CERT-') : 'HL-CERT-2026';
+            const monitoringOn = state.certPaid && (state.monitoringActive || state.monitoringLogs.length > 0);
 
             return `
+    <!-- STAGE 6: AWARD OF HALAL CERTIFICATION AND HALAL LOGO -->
     <section class="card" style="text-align:center">
-      <div class="logo-circle" style="width:68px;height:68px;padding:10px;margin:0 auto 12px">
-        <img src="logo.png" alt="HalaLink Logo" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
-        <svg style="display:none;color:#1E6B52" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <div class="logo-circle" style="width:74px;height:74px;padding:10px;margin:0 auto 12px;${state.certPaid ? 'border-width:2.5px;box-shadow:0 4px 16px var(--brand-ring)' : ''}">
+        <img src="logo.png" alt="Official Halal Logo" onerror="this.style.display='none';this.nextElementSibling.style.display='block'">
+        <svg style="display:none;color:#1E6B52" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M12 2L4 5.5v6c0 5.25 3.4 10.1 8 11.5 4.6-1.4 8-6.25 8-11.5v-6L12 2z"/>
         </svg>
       </div>
       <span class="badge ${state.certPaid ? 'b-ok' : eligible ? 'b-warn' : 'b-neutral'}" style="margin-bottom:8px">
-        ${state.certPaid ? 'Active Certificate' : eligible ? 'Ready for Issuance' : 'Locked'}
+        ${state.certPaid ? '6. Halal Certificate & Logo Awarded' : eligible ? 'Ulama Compliance Approved — Ready' : 'Locked (Awaiting Stage 5 Fatwa)'}
       </span>
-      <h2 class="h2">Official Halal Certificate</h2>
+      <h2 class="h2">Official Halal Certificate &amp; Halal Logo</h2>
       <p class="sub">${esc(state.form.name || '[Your company name]')}</p>
 
-      <div class="${state.certPaid ? '' : 'locked-blur'}" style="padding:16px 0">
-        <div class="qr mono">${esc(certId)}</div>
+      <div class="${state.certPaid ? '' : 'locked-blur'}" style="padding:14px 0">
+        <div class="qr mono" style="flex-direction:column;gap:4px">
+          <span style="font-size:10px;color:var(--brand);font-weight:700">OFFICIAL HALAL SEAL</span>
+          <span>${esc(certId)}</span>
+        </div>
         <p class="mono muted" style="font-size:12px;margin-top:10px">Valid until: ${state.certRenewed ? 'Dec 2028' : 'Dec 2027'}</p>
       </div>
 
       ${!eligible ? `
-        <p class="sub" style="margin-bottom:0">Submit your application, upload and verify all 5 documents, and complete the Audit Visit checklist to unlock issuance.</p>
+        <p class="sub" style="margin-bottom:0">Complete Stages 1–5 (Application, Technical Review, Audit Without NCR, Laboratory Analysis, and Ulama Fatwa Compliance) to unlock your Halal Certificate &amp; Official Halal Logo.</p>
       ` : !state.certPaid ? `
-        <button class="btn btn-primary" data-paycert="1">Pay ₱500.00 Issuance Fee &amp; Unlock</button>
+        <button class="btn btn-primary" data-paycert="1">Pay ₱500.00 Issuance Fee &amp; Claim Cert + Logo</button>
       ` : `
         <div class="stack">
-          <button class="btn btn-primary" data-printcert="1">Download / Print Certificate</button>
+          <button class="btn btn-primary" data-printcert="1">Download / Print Certificate &amp; Halal Logo</button>
           <button class="btn" data-renewcert="1">${state.certRenewed ? 'Renewed through Dec 2028 ✓' : 'Renew Certificate (₱500.00)'}</button>
         </div>
       `}
+    </section>
+
+    <!-- STAGE 7: MONITORING (FOLLOW UP) -->
+    <section class="card">
+      <div class="between" style="margin-bottom:4px">
+        <h2 class="h2" style="margin:0">7. Monitoring (Follow Up)</h2>
+        <span class="badge ${monitoringOn ? (state.monitoringStatus === 'compliant' ? 'b-ok' : 'b-warn') : 'b-neutral'}">
+          ${monitoringOn ? (state.monitoringStatus === 'compliant' ? 'Active Surveillance' : 'Follow-Up Required') : 'Starts After Stage 6'}
+        </span>
+      </div>
+      <p class="sub" style="margin-bottom:${state.monitoringLogs.length > 0 ? '12px' : '0'}">
+        Following the award of your Halal Certification and Halal Logo, HalaLink conducts periodic surveillance and follow-up monitoring to maintain certification validity.
+      </p>
+      ${state.monitoringLogs.length > 0 ? `
+        <div class="stack" style="gap:8px">
+          ${state.monitoringLogs.map((log) => `
+            <div class="prod-row">
+              <div class="between" style="margin-bottom:3px">
+                <strong style="font-size:13px">${esc(log.status)}</strong>
+                <span class="mono muted" style="font-size:11.5px">${esc(log.date)}</span>
+              </div>
+              <div class="muted" style="font-size:12.5px">${esc(log.note)}</div>
+            </div>
+          `).join('')}
+        </div>
+      ` : ''}
     </section>
   `;
         }
@@ -2706,6 +3316,7 @@
             const email = (currentUser && currentUser.email) || state.form.email || 'Not set';
             const displayName = getUserDisplayName();
             const savedClientId = getGoogleWebClientId();
+            const pushActive = Boolean(state.fcmToken && state.pushPrefs.enabled);
 
             return `
     <!-- Appearance: Light / Dark / System Mode -->
@@ -2729,6 +3340,39 @@
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <span>Dark</span>
         </button>
+      </div>
+    </section>
+
+    <!-- Push Notifications (Background Wake-Up & Foreground Alerts) -->
+    <section class="card stack">
+      <div class="between" style="margin-bottom:2px">
+        <h2 class="h2" style="margin:0">Push Notifications</h2>
+        <span class="badge ${pushActive ? 'b-ok' : state.fcmToken ? 'b-warn' : 'b-neutral'}">
+          ${pushActive ? 'Device Active' : state.fcmToken ? 'Paused' : 'Not Registered'}
+        </span>
+      </div>
+      <p class="sub" style="margin-bottom:0">Receive instant alerts on your phone—even when locked or closed—when an accreditor sends a message or updates your document status.</p>
+
+      <div>
+        <label class="check">
+          <input type="checkbox" id="push-toggle-enabled" ${state.pushPrefs.enabled ? 'checked' : ''}>
+          <span>Enable push notifications</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="push-toggle-sound" ${state.pushPrefs.sound ? 'checked' : ''}>
+          <span>Alert sound</span>
+        </label>
+        <label class="check">
+          <input type="checkbox" id="push-toggle-vibrate" ${state.pushPrefs.vibrate ? 'checked' : ''}>
+          <span>Vibration</span>
+        </label>
+      </div>
+
+      <div class="row-btns">
+        <button type="button" class="btn btn-primary" data-enablepush="1">
+          ${state.fcmToken ? 'Refresh Device Token' : 'Enable Device Push'}
+        </button>
+        <button type="button" class="btn btn-inline" data-testpush="1">Test Alert</button>
       </div>
     </section>
 
@@ -2904,7 +3548,7 @@
     <div class="modal-backdrop">
       <div class="modal-box">
         <h2 class="h2" style="margin-bottom:8px">${esc(state.modal.title)}</h2>
-        <p class="sub" style="margin-bottom:16px;white-space:pre-line">${esc(state.modal.body)}</p>
+        <p class="sub" style="margin-bottom:16px">${esc(state.modal.body)}</p>
         <div class="row-btns">
           ${state.modal.onConfirm ? `<button class="btn" data-modalclose="1">Cancel</button>` : ''}
           <button class="btn btn-primary" data-modalconfirm="1">${esc(state.modal.confirmLabel)}</button>
@@ -2920,6 +3564,9 @@
 
             const settingsBtn = document.getElementById('settings-btn');
             if (settingsBtn) settingsBtn.classList.toggle('icon-btn-on', state.screen === 'settings');
+
+            const dotEl = document.getElementById('notif-dot');
+            if (dotEl) dotEl.hidden = !(state.unreadPushCount > 0);
 
             const view = document.getElementById('view');
             const nextKey = `${state.screen}:${state.step}:${state.submitting}:${state.editingApp}`;
@@ -2945,6 +3592,7 @@
     </button>
   `).join('');
 
+            renderToast();
             renderModal();
         }
 
@@ -2982,6 +3630,8 @@
                     if (saved.role) state.profile.role = saved.role;
                     if (saved.avatarColor) state.profile.avatarColor = saved.avatarColor;
                     if (saved.avatarPhoto) state.profile.avatarPhoto = saved.avatarPhoto;
+                    if (!state.fcmToken && saved.fcmToken) state.fcmToken = saved.fcmToken;
+                    if (typeof saved.pushEnabled === 'boolean') state.pushPrefs.enabled = saved.pushEnabled;
                     if (!state.form.name && saved.company) state.form.name = saved.company;
                     if (!state.form.phone && saved.phone) state.form.phone = saved.phone;
                     const isTyping = document.activeElement && ['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName);
@@ -3002,7 +3652,7 @@
                     company: state.form.name || '',
                     phone: state.form.phone || '',
                     updatedAt: new Date().toISOString()
-                });
+                }, ['themeMode', 'displayName', 'role', 'avatarColor', 'avatarPhoto', 'company', 'phone', 'updatedAt']);
             } catch (_) { }
         }
 
@@ -3026,8 +3676,10 @@
                     avatarPhoto: state.profile.avatarPhoto || '',
                     company: (state.form.name || '').trim(),
                     phone: (state.form.phone || '').trim(),
+                    fcmToken: state.fcmToken || '',
+                    pushEnabled: Boolean(state.pushPrefs.enabled),
                     updatedAt: new Date().toISOString()
-                });
+                }, ['themeMode', 'displayName', 'role', 'avatarColor', 'avatarPhoto', 'company', 'phone', 'fcmToken', 'pushEnabled', 'updatedAt']);
                 if (state.submitted && isFirebaseConnected()) {
                     await syncLiveUpdatesToCloud(null, ['company', 'phone', 'updatedAt']);
                 }
@@ -3135,7 +3787,7 @@
         }
 
         // =========================================================================
-        // CAMERA & FILE UPLOAD HELPERS (High-Res AI OCR + Compressed Cloud Sync)
+        // CAMERA & FILE UPLOAD HELPERS
         // =========================================================================
         function stopWebcam() {
             if (camStream) {
@@ -3160,23 +3812,21 @@
             }
         }
 
-        /**
-         * Produces a compressed JPEG variant for fast Firestore chunked upload.
-         */
-        function prepareImageForStorage(dataUrl, callback) {
+        function compressImageDataUrl(dataUrl, callback) {
             const img = new Image();
             img.onload = () => {
-                const maxCloudW = 1000;
-                const scaleCloud = img.width > maxCloudW ? maxCloudW / img.width : 1;
-                const cCloud = document.createElement('canvas');
-                cCloud.width = Math.round(img.width * scaleCloud);
-                cCloud.height = Math.round(img.height * scaleCloud);
-                cCloud.getContext('2d').drawImage(img, 0, 0, cCloud.width, cCloud.height);
-                let cloudStorageData = cCloud.toDataURL('image/jpeg', 0.72);
-                if (cloudStorageData.length > 260000) {
-                    cloudStorageData = cCloud.toDataURL('image/jpeg', 0.55);
+                const maxW = 1100;
+                const scale = img.width > maxW ? maxW / img.width : 1;
+                const c = document.createElement('canvas');
+                c.width = Math.round(img.width * scale);
+                c.height = Math.round(img.height * scale);
+                const ctx = c.getContext('2d');
+                ctx.drawImage(img, 0, 0, c.width, c.height);
+                let out = c.toDataURL('image/jpeg', 0.72);
+                if (out.length > 260000) {
+                    out = c.toDataURL('image/jpeg', 0.55);
                 }
-                callback(cloudStorageData);
+                callback(out);
             };
             img.onerror = () => callback(dataUrl);
             img.src = dataUrl;
@@ -3222,11 +3872,28 @@
             const generatedRef = state.appRef || ('APP-' + String(Math.floor(1000 + Math.random() * 9000)));
             const certId = generatedRef.replace('APP-', 'HL-CERT-');
 
-            let stage = 'Submitted';
-            if (state.certPaid) stage = 'Certificate issued';
-            else if (state.auditDone && missingCount === 0) stage = 'Committee review';
-            else if (missingCount === 0) stage = 'Audit scheduled';
-            else if (state.docs.some((doc) => doc.hasCloudFile)) stage = 'Documents uploaded';
+            let stage = '1. Application (Letter of Intent)';
+            if (state.certPaid) {
+                stage = (state.monitoringActive || state.monitoringLogs.length > 0)
+                    ? '7. Monitoring (Follow Up)'
+                    : '6. Halal Certificate & Logo Awarded';
+            } else if (state.fatwaDecision === 'non_compliance') {
+                stage = '5. Fatwa: Non-Compliance (Returned)';
+            } else if (state.fatwaDecision === 'compliance') {
+                stage = '6. Award Ready (Pending Issuance)';
+            } else if (state.labStatus === 'negative_najis' || state.labStatus === 'positive_najis') {
+                stage = '5. Fatwa Recommendations';
+            } else if (state.auditFinding === 'without_ncr') {
+                stage = '4. Laboratory Analysis';
+            } else if (state.auditFinding === 'with_ncr') {
+                stage = '3. Audit: With NCR (Pending Completion)';
+            } else if (state.techReviewStatus === 'complete' || (missingCount === 0 && state.techReviewStatus !== 'incomplete')) {
+                stage = '3. Audit Inspection';
+            } else if (state.techReviewStatus === 'incomplete' || state.docs.some((doc) => doc.state === 'fix')) {
+                stage = '2. Technical Review: Incomplete (Pending Completion)';
+            } else if (state.docs.some((doc) => doc.hasCloudFile)) {
+                stage = '2. Technical Review';
+            }
 
             const cloudDocs = state.docs.map((docItem, idx) => {
                 const meta = fileMetaByIndex[idx] || {};
@@ -3248,6 +3915,8 @@
                 submittedAt: state.submittedAt || new Date().toISOString(),
                 updatedAt: new Date().toISOString(),
                 submittedBy: currentUser.uid,
+                fcmTokens: (state.fcmToken && state.pushPrefs.enabled) ? [state.fcmToken] : [],
+                loiConfirmed: state.form.loiConfirmed !== false,
                 company: state.form.name || 'Unnamed Applicant',
                 reg: state.form.reg || 'N/A',
                 email: state.form.email || 'N/A',
@@ -3255,8 +3924,20 @@
                 scope: scopesList,
                 products: state.products,
                 docs: cloudDocs,
+                techReviewStatus: state.techReviewStatus || 'pending',
+                techReviewNote: state.techReviewNote || '',
                 auditItems: state.auditItems,
                 auditDone: state.auditDone,
+                auditFinding: state.auditFinding || 'pending',
+                auditFindingNote: state.auditFindingNote || '',
+                labStatus: state.labStatus || 'pending',
+                labSampleRef: state.labSampleRef || '',
+                labNote: state.labNote || '',
+                fatwaDecision: state.fatwaDecision || 'pending',
+                fatwaNote: state.fatwaNote || '',
+                monitoringActive: Boolean(state.monitoringActive),
+                monitoringStatus: state.monitoringStatus || 'compliant',
+                monitoringLogs: state.monitoringLogs || [],
                 messages: state.messages,
                 certPaid: state.certPaid,
                 certRenewed: state.certRenewed,
@@ -3270,7 +3951,6 @@
         async function syncLiveUpdatesToCloud(updatedDocIndex = null, maskFields = null) {
             saveLocalAppSnapshot();
             if (!state.submitted || !currentUser) return;
-            lastLocalWriteAt = Date.now();
             try {
                 const appDocId = currentUser.uid;
                 const metaMap = {};
@@ -3285,7 +3965,6 @@
                 }
                 const record = buildDesktopRecord(metaMap);
                 await fsSetDoc(`${APPS_PATH}/${appDocId}`, record, maskFields);
-                lastLocalWriteAt = Date.now();
                 state.serverStatus = 'online';
                 state.lastSyncError = '';
             } catch (err) {
@@ -3300,8 +3979,12 @@
             submitAborted = false;
             state.submitting = true;
             state.processingPct = 10;
-            state.processingText = 'Preparing your application profile...';
+            state.processingText = 'Preparing your Letter of Intent & application profile...';
             render();
+
+            if (state.techReviewStatus === 'incomplete') state.techReviewStatus = 'pending';
+            if (state.auditFinding === 'with_ncr') state.auditFinding = 'pending';
+            if (state.fatwaDecision === 'non_compliance') state.fatwaDecision = 'pending';
 
             const appDocId = currentUser.uid;
             if (!state.appRef) {
@@ -3341,9 +4024,7 @@
                 setProcessingStatus('Finalizing submission with HalaLink Accreditation Portal...', 90);
 
                 const record = buildDesktopRecord(metaMap);
-                lastLocalWriteAt = Date.now();
                 await fsSetDoc(`${APPS_PATH}/${appDocId}`, record);
-                lastLocalWriteAt = Date.now();
 
                 state.submitted = true;
                 state.editingApp = false;
@@ -3378,14 +4059,13 @@
         function attachFileToDoc(docIndex, fileName, fileType, dataUrl) {
             const target = state.docs[docIndex];
             if (!target) return;
-
-            const saveAndSyncAttachment = async (cloudData) => {
+            const finalize = async (finalData) => {
                 target.fileName = fileName;
                 target.fileType = fileType;
-                target.fileData = cloudData;
+                target.fileData = finalData;
                 target.hasCloudFile = true;
                 target.state = 'ok';
-                target.note = `Uploaded "${fileName}". Ready for accreditor review.`;
+                target.note = `Uploaded "${fileName}". Marked as Verified/Ready for accreditor Technical Review.`;
 
                 state.docUploadingIdx = docIndex;
                 render();
@@ -3397,13 +4077,10 @@
                     render();
                 }
             };
-
             if ((fileType || '').startsWith('image/')) {
-                prepareImageForStorage(dataUrl, (cloudStorageData) => {
-                    saveAndSyncAttachment(cloudStorageData);
-                });
+                compressImageDataUrl(dataUrl, finalize);
             } else {
-                saveAndSyncAttachment(dataUrl);
+                finalize(dataUrl);
             }
         }
 
@@ -3479,12 +4156,38 @@
 
         document.addEventListener('change', (e) => {
             const t = e.target;
+            if (t.id === 'loi-confirm-chk') {
+                state.form.loiConfirmed = Boolean(t.checked);
+                updateStepNextButton();
+            }
+            if (t.id === 'push-toggle-enabled') {
+                state.pushPrefs.enabled = Boolean(t.checked);
+                savePushState();
+                if (state.pushPrefs.enabled && !state.fcmToken) {
+                    requestPushPermission();
+                } else if (state.fcmToken) {
+                    saveFcmTokenToCloud(state.fcmToken);
+                }
+            }
+            if (t.id === 'push-toggle-sound') {
+                state.pushPrefs.sound = Boolean(t.checked);
+                savePushState();
+            }
+            if (t.id === 'push-toggle-vibrate') {
+                state.pushPrefs.vibrate = Boolean(t.checked);
+                savePushState();
+            }
             if (t.dataset.auditidx !== undefined) {
                 const idx = Number(t.dataset.auditidx);
                 if (state.auditItems[idx]) {
                     state.auditItems[idx].done = Boolean(t.checked);
+                    if (!state.auditItems[idx].done) {
+                        state.auditDone = false;
+                    }
+                    lastLocalWriteAt = Date.now();
                     saveLocalAppSnapshot();
                     render();
+                    syncLiveUpdatesToCloud(null, ['auditItems', 'auditDone', 'updatedAt']);
                 }
             }
         });
@@ -3546,6 +4249,32 @@
                 render();
                 persistThemePreference();
                 return;
+            }
+
+            if (d.enablepush) {
+                return requestPushPermission();
+            }
+
+            if (d.testpush) {
+                triggerForegroundAlert(
+                    'HalaLink Test Notification',
+                    'Push sound, vibration, and alert banners are working on this device.',
+                    'settings'
+                );
+                return;
+            }
+
+            if (d.toastview) {
+                const target = d.toastview;
+                state.pushToast = null;
+                state.unreadPushCount = 0;
+                if (TITLES[target]) state.screen = target;
+                return render();
+            }
+
+            if (d.toastclose) {
+                state.pushToast = null;
+                return renderToast();
             }
 
             if (d.avatarcolor) {
@@ -3617,7 +4346,14 @@
                 return render();
             }
             if (d.notif) {
-                return openModal('Notifications', state.submitted ? `Application ${state.appRef} has been submitted and is currently under review.` : 'No new notifications. Complete your application to begin accreditation.');
+                state.unreadPushCount = 0;
+                const dotEl = document.getElementById('notif-dot');
+                if (dotEl) dotEl.hidden = true;
+                const summary = state.lastPushNotice
+                    || (state.submitted
+                        ? `Application ${state.appRef} has been submitted and is active in the Halal Certification Process.`
+                        : 'No new notifications. Submit your Letter of Intent to begin accreditation.');
+                return openModal('Notifications', summary);
             }
             if (d.modalclose) return closeModal();
             if (d.modalconfirm) {
@@ -3640,7 +4376,7 @@
                     c.width = v.videoWidth;
                     c.height = v.videoHeight;
                     c.getContext('2d').drawImage(v, 0, 0);
-                    const dataUrl = c.toDataURL('image/jpeg', 0.88);
+                    const dataUrl = c.toDataURL('image/jpeg', 0.8);
                     stopWebcam();
                     state.camModal = null;
                     attachFileToDoc(idx, `photo-${Date.now()}.jpg`, 'image/jpeg', dataUrl);
@@ -3806,12 +4542,14 @@
             if (d.paycert) {
                 return openModal(
                     'Confirm Issuance Payment',
-                    `Pay ₱500.00 to issue the official Halal Certificate for ${state.form.name || 'your company'}?`,
+                    `Pay ₱500.00 to issue the official Halal Certificate & Halal Logo for ${state.form.name || 'your company'}?`,
                     'Pay ₱500.00',
                     async () => {
                         state.certPaid = true;
+                        state.monitoringActive = true;
+                        if (!state.monitoringStatus) state.monitoringStatus = 'compliant';
                         render();
-                        await syncLiveUpdatesToCloud(null, ['certPaid', 'certId', 'certValidUntil', 'stage', 'updatedAt']);
+                        await syncLiveUpdatesToCloud(null, ['certPaid', 'certId', 'certValidUntil', 'monitoringActive', 'monitoringStatus', 'stage', 'updatedAt']);
                         render();
                     }
                 );
@@ -4132,15 +4870,21 @@
         // LIVE CLOUD SYNC POLLING (Real HTTPS verification + 2-way updates)
         // =========================================================================
         async function pollCloudSync(forceRender = false) {
-            if (!currentUser || state.submitting || state.docUploadingIdx !== null) return;
-            if (!forceRender && (Date.now() - lastLocalWriteAt < 3000)) return;
+            if (!currentUser || state.submitting) return;
+            if (!forceRender && Date.now() - lastLocalWriteAt < 3000) return;
+
             try {
                 const [allApps, myApp] = await Promise.all([
                     fsListCollection(APPS_PATH),
                     fsGetDoc(`${APPS_PATH}/${currentUser.uid}`)
                 ]);
 
-                if (!forceRender && (Date.now() - lastLocalWriteAt < 3000)) return;
+                // Prevent in-flight poll responses from overwriting recent checkbox toggles
+                if (!forceRender && Date.now() - lastLocalWriteAt < 3000) return;
+
+                if (myApp) {
+                    evaluateAppChangesForPush(myApp);
+                }
 
                 const prevStatus = state.serverStatus;
                 const prevCount = state.cloudCount;
@@ -4154,6 +4898,18 @@
                         ref: myApp.ref,
                         updatedAt: myApp.updatedAt,
                         docs: (myApp.docs || []).map((d) => [d.state, d.note, d.fileName]),
+                        techReviewStatus: myApp.techReviewStatus,
+                        techReviewNote: myApp.techReviewNote,
+                        auditFinding: myApp.auditFinding,
+                        auditFindingNote: myApp.auditFindingNote,
+                        labStatus: myApp.labStatus,
+                        labSampleRef: myApp.labSampleRef,
+                        labNote: myApp.labNote,
+                        fatwaDecision: myApp.fatwaDecision,
+                        fatwaNote: myApp.fatwaNote,
+                        monitoringActive: myApp.monitoringActive,
+                        monitoringStatus: myApp.monitoringStatus,
+                        monitoringLogs: myApp.monitoringLogs,
                         messages: myApp.messages,
                         auditDone: myApp.auditDone,
                         certPaid: myApp.certPaid,
@@ -4166,6 +4922,19 @@
                         state.submitted = true;
                         state.appRef = myApp.ref || state.appRef;
                         state.submittedAt = myApp.submittedAt || state.submittedAt;
+                        if (typeof myApp.loiConfirmed === 'boolean') state.form.loiConfirmed = myApp.loiConfirmed;
+                        if (myApp.techReviewStatus) state.techReviewStatus = myApp.techReviewStatus;
+                        state.techReviewNote = myApp.techReviewNote || '';
+                        if (myApp.auditFinding) state.auditFinding = myApp.auditFinding;
+                        state.auditFindingNote = myApp.auditFindingNote || '';
+                        if (myApp.labStatus) state.labStatus = myApp.labStatus;
+                        state.labSampleRef = myApp.labSampleRef || '';
+                        state.labNote = myApp.labNote || '';
+                        if (myApp.fatwaDecision) state.fatwaDecision = myApp.fatwaDecision;
+                        state.fatwaNote = myApp.fatwaNote || '';
+                        if (typeof myApp.monitoringActive === 'boolean') state.monitoringActive = myApp.monitoringActive;
+                        if (myApp.monitoringStatus) state.monitoringStatus = myApp.monitoringStatus;
+                        if (Array.isArray(myApp.monitoringLogs)) state.monitoringLogs = myApp.monitoringLogs;
 
                         if (!state.form.name && myApp.company && myApp.company !== 'Unnamed Applicant') state.form.name = myApp.company;
                         if (!state.form.reg && myApp.reg && myApp.reg !== 'N/A') state.form.reg = myApp.reg;
@@ -4276,7 +5045,22 @@
                                 if (cached.appRef) state.appRef = cached.appRef;
                                 if (cached.submittedAt) state.submittedAt = cached.submittedAt;
                                 if (cached.submitted) state.submitted = true;
+                                if (Array.isArray(cached.auditItems) && cached.auditItems.length === state.auditItems.length) {
+                                    state.auditItems = cached.auditItems;
+                                }
                                 if (cached.auditDone) state.auditDone = true;
+                                if (cached.techReviewStatus) state.techReviewStatus = cached.techReviewStatus;
+                                if (cached.techReviewNote) state.techReviewNote = cached.techReviewNote;
+                                if (cached.auditFinding) state.auditFinding = cached.auditFinding;
+                                if (cached.auditFindingNote) state.auditFindingNote = cached.auditFindingNote;
+                                if (cached.labStatus) state.labStatus = cached.labStatus;
+                                if (cached.labSampleRef) state.labSampleRef = cached.labSampleRef;
+                                if (cached.labNote) state.labNote = cached.labNote;
+                                if (cached.fatwaDecision) state.fatwaDecision = cached.fatwaDecision;
+                                if (cached.fatwaNote) state.fatwaNote = cached.fatwaNote;
+                                if (cached.monitoringActive) state.monitoringActive = true;
+                                if (cached.monitoringStatus) state.monitoringStatus = cached.monitoringStatus;
+                                if (Array.isArray(cached.monitoringLogs)) state.monitoringLogs = cached.monitoringLogs;
                                 if (cached.certPaid) state.certPaid = true;
                                 if (cached.certRenewed) state.certRenewed = true;
                                 if (Array.isArray(cached.docs)) {
@@ -4299,7 +5083,12 @@
                         if (shell) shell.hidden = false;
                         state.serverStatus = 'checking';
                         render();
-                        loadUserProfileSettings();
+                        initNativePushListeners();
+                        loadUserProfileSettings().then(() => {
+                            if (state.fcmToken && state.pushPrefs.enabled) {
+                                saveFcmTokenToCloud(state.fcmToken);
+                            }
+                        });
                         startCloudPolling();
                     } else {
                         if (pollTimer) {
